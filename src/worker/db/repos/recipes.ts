@@ -277,12 +277,15 @@ export function recipesRepo(db: Db, tenantId: string) {
       );
     },
 
-    /** Attaches a picture to a recipe that has none. False when it got one in the meantime. */
-    async setImageIfMissing(id: string, imageKey: string): Promise<boolean> {
+    /**
+     * Sets the picture of a recipe, but only if it still has the expected one (null = none).
+     * False when another request changed it in the meantime.
+     */
+    async swapImage(id: string, expected: string | null, imageKey: string): Promise<boolean> {
       const updated = await db
         .update(recipes)
         .set({ imageR2Key: imageKey, updatedAt: Date.now() })
-        .where(and(scope, eq(recipes.id, id), isNull(recipes.imageR2Key)))
+        .where(and(scope, eq(recipes.id, id), expected === null ? isNull(recipes.imageR2Key) : eq(recipes.imageR2Key, expected)))
         .returning({ id: recipes.id });
       return updated.length > 0;
     },

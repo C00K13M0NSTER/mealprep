@@ -111,9 +111,13 @@ recipeRoutes.post('/suggestions/generate', async (c) => {
   return c.json({ created: ids.length, usedFallback: result.usedFallback });
 });
 
-/** Gives a dish without a photo an AI picture; answers with the existing one when there is one. */
+/**
+ * Gives a dish without a photo an AI picture; answers with the existing one when there is
+ * one. `replace` makes an AI picture anew ("Anderes Bild").
+ */
 recipeRoutes.post('/recipes/:id/image', async (c) => {
-  return c.json({ imageUrl: await ensureDishImage(c.env, createDb(c.env.DB), c.var.repos, c.req.param('id')) });
+  const { replace } = await parseBody(c, z.object({ replace: z.boolean().default(false) }));
+  return c.json({ imageUrl: await ensureDishImage(c.env, createDb(c.env.DB), c.var.repos, c.req.param('id'), replace) });
 });
 
 /** Models that may be tried with the self-test; all of them are included in the free plan. */

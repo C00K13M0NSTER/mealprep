@@ -116,6 +116,12 @@ function RecipeDetailView({ recipe }: { recipe: RecipeDetailDto }) {
     onError: (error) => toast(errorMessage(error), 'error'),
   });
 
+  const newImage = useMutation({
+    mutationFn: () => api.dishImage(recipe.id, true),
+    onSuccess: invalidateRecipe,
+    onError: (error) => toast(errorMessage(error), 'error'),
+  });
+
   const remove = useMutation({
     mutationFn: () => api.deleteRecipe(recipe.id),
     onSuccess: () => {
@@ -153,7 +159,19 @@ function RecipeDetailView({ recipe }: { recipe: RecipeDetailDto }) {
 
       <article>
         <RecipeImage recipe={recipe} className="aspect-[16/9] max-h-80 w-full rounded-3xl sm:aspect-[21/9]" />
-        {recipe.imageGenerated ? <p className="text-muted mt-1.5 text-xs">Bild von der KI erstellt – kein Foto des Gerichts.</p> : null}
+        {recipe.imageGenerated ? (
+          <p className="text-muted mt-1.5 flex flex-wrap items-center gap-x-3 text-xs">
+            <span>Bild von der KI erstellt – kein Foto des Gerichts.</span>
+            <button
+              type="button"
+              onClick={() => newImage.mutate()}
+              disabled={newImage.isPending}
+              className="text-forest-800 inline-flex min-h-11 items-center font-semibold underline disabled:opacity-60"
+            >
+              {newImage.isPending ? 'Neues Bild entsteht …' : 'Anderes Bild erstellen'}
+            </button>
+          </p>
+        ) : null}
 
         <header className="mt-5">
           <div className="flex flex-wrap gap-1.5">

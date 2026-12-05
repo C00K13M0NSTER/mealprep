@@ -8,7 +8,8 @@ import { loadCatalog } from '../db/global';
 import type { Repos, StoredRecipe, StoredRecipeWithSteps } from '../db/repos';
 import { AI_IMAGE_PREFIX, isAiImageKey } from '../db/repos/images';
 import type { AppEnv } from '../env';
-import { createImageGenerator, dishImagePrompt } from '../llm/image';
+import { createLlmProvider } from '../llm';
+import { createImageGenerator, describeDishForPhoto } from '../llm/image';
 import { HttpError, notFound } from '../middleware/errors';
 import type { HouseholdContext } from './household';
 
@@ -123,13 +124,15 @@ export const DAILY_AI_IMAGES = 40;
 
 /**
  * Gives a dish without a photo an AI picture and returns its URL (CLAUDE.md §6a.5). The
- * picture is created once and then stored like an uploaded photo.
+ * picture is created once and then stored like an uploaded photo. With `replace` an
+ * existing AI picture is made anew; a photo of the household is never replaced.
  */
-export async function ensureDishImage(env: AppEnv, db: Db, repos: Repos, recipeId: string): Promise<string> {
+export async function ensureDishImage(env: AppEnv, db: Db, repos: Repos, recipeId: string, replace = false): Promise<string> {
   const recipe = await repos.recipes.get(recipeId);
   if (!recipe) throw notFound('Das Rezept');
-  const existing = imageUrl(recipe.imageKey);
-  if (existing) return existing;
+  const previous = recipe.imageKey;
+  const existing = imageUrl(previous);
+  if (existing && !(replace && isAiImageKey(previous))) return existing;
 
   const generator = createImageGenerator(env);
   if (!generator) throw new HttpError(503, 'Bilder können hier nicht erstellt werden.', 'ai_unavailable');
@@ -143,15 +146,20 @@ export async function ensureDishImage(env: AppEnv, db: Db, repos: Repos, recipeI
     // Salt, oil and spices are in every dish and tell the picture nothing.
     return ingredient.optional || item?.pantryDefault ? [] : [item?.name ?? ingredient.rawText];
   });
-  const key = `t/${repos.tenantId}/recipes/${AI_IMAGE_PREFIX}${newId()}.jpg`;
+  let key: string;
   try {
-    const image = await generator.generate(dishImagePrompt(recipe.title, visible));
+    const prompt = await describeDishForPhoto(createLlmProvider(env), recipe.title, visible, recipe.steps.map((step) => step.text));
+    const image = await generator.generate(prompt);
+    key = `t/${repos.tenantId}/recipes/${AI_IMAGE_PREFIX}${newId()}.${image.contentType === 'image/jpeg' ? 'jpg' : image.contentType.slice(6)}`;
     await repos.images.putBase64(key, 'recipes', image.contentType, image.base64);
   } catch (error) {
     console.error(JSON.stringify({ level: 'error', scope: 'dish-image', detail: error instanceof Error ? error.message.slice(0, 200) : 'unknown' }));
     throw new HttpError(503, 'Das Bild konnte gerade nicht erstellt werden.', 'ai_unavailable');
   }
-  if (await repos.recipes.setImageIfMissing(recipeId, key)) return imageUrl(key) as string;
+  if (await repos.recipes.swapImage(recipeId, previous, key)) {
+    if (previous) await repos.images.remove(previous);
+    return imageUrl(key) as string;
+  }
   // Another request was faster: keep its picture.
   await repos.images.remove(key);
   const current = imageUrl((await repos.recipes.get(recipeId))?.imageKey ?? null);

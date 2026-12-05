@@ -56,8 +56,9 @@
     // auto = Anthropic if ANTHROPIC_API_KEY is set, else Workers AI, else built-in generator
     "LLM_PROVIDER": "auto",
     "ANTHROPIC_MODEL": "claude-sonnet-4-5",
-    "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "WORKERS_AI_VISION_MODEL": "@cf/meta/llama-3.2-11b-vision-instruct"
+    "WORKERS_AI_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "WORKERS_AI_VISION_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "WORKERS_AI_IMAGE_MODEL": "@cf/black-forest-labs/flux-2-klein-4b"
   },
 
   "observability": { "enabled": true }

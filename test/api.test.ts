@@ -291,14 +291,23 @@ describe('cross-tenant access through the API', () => {
 describe('AI pictures for dishes without a photo', () => {
   const PICTURE = 'QUJD'.repeat(400); // "ABC" × 400 as base64
   function withFakeAi() {
+    const descriptions: string[] = [];
     const prompts: string[] = [];
     const ai = {
-      run: async (_model: string, input: { prompt: string }) => {
-        prompts.push(input.prompt);
+      run: async (_model: string, input: { messages?: { content: string }[]; prompt?: string; multipart?: { body: ReadableStream; contentType: string } }) => {
+        if (input.messages) {
+          // The text model describes the dish in English for the image model.
+          descriptions.push(input.messages.map((m) => m.content).join('\n'));
+          return { response: 'A pan-seared salmon fillet with steamed broccoli florets and white rice.' };
+        }
+        const form = input.multipart
+          ? await new Response(input.multipart.body, { headers: { 'content-type': input.multipart.contentType } }).formData()
+          : null;
+        prompts.push(form ? `${String(form.get('prompt'))} [${String(form.get('width'))}x${String(form.get('height'))}]` : (input.prompt ?? ''));
         return { image: PICTURE };
       },
     };
-    return { prompts, config: { ...(env as unknown as AppEnv), LLM_PROVIDER: 'auto', AI: ai as unknown as Ai } satisfies AppEnv };
+    return { descriptions, prompts, config: { ...(env as unknown as AppEnv), LLM_PROVIDER: 'auto', AI: ai as unknown as Ai } satisfies AppEnv };
   }
   const call = async (config: AppEnv, api: Client, method: string, path: string, body?: unknown) => {
     const { app } = await import('../src/worker/index');
@@ -317,7 +326,7 @@ describe('AI pictures for dishes without a photo', () => {
     const alpha = await login(ALPHA_PIN);
     const beta = await login(BETA_PIN);
     const { id } = await alpha.json<{ id: string }>('POST', '/api/recipes', recipe('Lachs mit Brokkoli und Reis', [['Lachsfilet', 500, 'g'], ['Brokkoli', 400, 'g'], ['Reis', 300, 'g'], ['Salz', 1, 'tl']]));
-    const { prompts, config } = withFakeAi();
+    const { descriptions, prompts, config } = withFakeAi();
 
     const session = (await (await call(config, alpha, 'GET', '/api/auth/session')).json()) as { dishImages: boolean };
     expect(session.dishImages).toBe(true);
@@ -326,11 +335,15 @@ describe('AI pictures for dishes without a photo', () => {
     expect(first.status).toBe(200);
     const { imageUrl } = (await first.json()) as { imageUrl: string };
     expect(imageUrl).toMatch(/^\/api\/images\/t\/[^/]+\/recipes\/ai-.+\.jpg$/);
-    // The dish and what is visibly in it go into the prompt; pantry basics do not.
+    // The text model gets the dish and what is visibly in it; pantry basics are left out.
+    expect(descriptions).toHaveLength(1);
+    expect(descriptions[0]).toContain('Lachs mit Brokkoli und Reis');
+    expect(descriptions[0]).toContain('Lachsfilet');
+    expect(descriptions[0]).not.toContain('Salz');
+    // Its English description is what the image model sees, in card format.
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('Lachs mit Brokkoli und Reis');
-    expect(prompts[0]).toContain('Lachsfilet');
-    expect(prompts[0]).not.toContain('Salz');
+    expect(prompts[0]).toContain('pan-seared salmon fillet');
+    expect(prompts[0]).toContain('[768x576]');
 
     const picture = await alpha.get(imageUrl);
     expect(picture.headers.get('Content-Type')).toBe('image/jpeg');
@@ -342,6 +355,25 @@ describe('AI pictures for dishes without a photo', () => {
     expect(((await (await call(config, alpha, 'POST', `/api/recipes/${id}/image`)).json()) as { imageUrl: string }).imageUrl).toBe(imageUrl);
     expect(prompts).toHaveLength(1);
     expect(await alpha.json<RecipeDetailDto>('GET', `/api/recipes/${id}`)).toMatchObject({ imageUrl, imageGenerated: true });
+
+    // "Anderes Bild": a new picture replaces the AI one, the old one is gone.
+    const again = (await (await call(config, alpha, 'POST', `/api/recipes/${id}/image`, { replace: true })).json()) as { imageUrl: string };
+    expect(again.imageUrl).not.toBe(imageUrl);
+    expect(prompts).toHaveLength(2);
+    expect((await alpha.get(imageUrl)).status).toBe(404);
+    expect((await alpha.get(again.imageUrl)).status).toBe(200);
+  });
+
+  it('never replaces a photo of the household', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const upload = await fetchUpload(alpha, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]), 'image/jpeg');
+    const { key, url } = (await upload.json()) as { key: string; url: string };
+    const { id } = await alpha.json<{ id: string }>('POST', '/api/recipes', recipe('Omas Eintopf', [['Kartoffeln', 800, 'g']], { imageKey: key }));
+    const { prompts, config } = withFakeAi();
+    const res = (await (await call(config, alpha, 'POST', `/api/recipes/${id}/image`, { replace: true })).json()) as { imageUrl: string };
+    expect(res.imageUrl).toBe(url);
+    expect(prompts).toHaveLength(0);
+    expect(await alpha.json<RecipeDetailDto>('GET', `/api/recipes/${id}`)).toMatchObject({ imageUrl: url, imageGenerated: false });
   });
 
   it('says so when no AI is available and stops at the daily allowance', async () => {

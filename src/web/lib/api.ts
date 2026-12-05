@@ -138,8 +138,8 @@ export const api = {
   setFavorite: (id: string, favorite: boolean) => post<{ ok: true }>(`/api/recipes/${id}/favorite`, { favorite }),
   adoptSuggestion: (id: string) => post<{ ok: true }>(`/api/recipes/${id}/adopt`),
   generateSuggestions: () => post<{ created: number; usedFallback?: boolean; message?: string }>('/api/suggestions/generate'),
-  /** Creates (or returns) the AI picture of a dish without a photo. */
-  dishImage: (id: string) => post<{ imageUrl: string }>(`/api/recipes/${id}/image`),
+  /** Creates (or returns) the AI picture of a dish without a photo; `replace` makes an AI picture anew. */
+  dishImage: (id: string, replace = false) => post<{ imageUrl: string }>(`/api/recipes/${id}/image`, { replace }),
   /** Uploads an image (JPEG, PNG or WebP) and returns its storage key. */
   upload: (blob: Blob, kind: 'recipe' | 'import') =>
     request<{ key: string; url: string }>('POST', `/api/uploads?kind=${kind}`, undefined, {
