@@ -1,0 +1,219 @@
+import { env, SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { hashPin, signToken, verifyPin, verifyToken } from '../src/worker/crypto';
+import { createDb } from '../src/worker/db/client';
+import { tenantStore, throttleStore } from '../src/worker/db/global';
+import { backoffDelayMs, ensureBootstrap, registerFailure, throttleWaitSec } from '../src/worker/services/auth';
+import type { ApiErrorBody, SessionDto } from '../src/shared/types';
+import { ALPHA_PIN, BETA_PIN, client, freshIp, login, ORIGIN } from './http';
+
+const loginRequest = (pin: unknown, ip: string) =>
+  SELF.fetch(`${ORIGIN}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+    body: JSON.stringify({ pin }),
+  });
+
+describe('PIN login', () => {
+  it('identifies the household by its PIN and sets a signed, HttpOnly session cookie', async () => {
+    const res = await loginRequest(ALPHA_PIN, freshIp());
+    expect(res.status).toBe(200);
+    const session = (await res.json()) as SessionDto;
+    expect(session.tenant).toMatchObject({ slug: 'alpha', name: 'Haushalt Alpha' });
+    expect(session.onboardingDone).toBe(false);
+
+    const cookie = res.headers.get('Set-Cookie') ?? '';
+    expect(cookie).toMatch(/^mp_session=/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).toMatch(/Max-Age=2592000/); // 30 days
+
+    const beta = await (await loginRequest(BETA_PIN, freshIp())).json<SessionDto>();
+    expect(beta.tenant.slug).toBe('beta');
+    expect(beta.tenant.id).not.toBe(session.tenant.id);
+  });
+
+  it('stores only a salted hash of the PIN', async () => {
+    await loginRequest(ALPHA_PIN, freshIp());
+    const tenant = (await tenantStore(createDb(env.DB)).getBySlug('alpha'))!;
+    expect(JSON.stringify(tenant)).not.toContain(ALPHA_PIN);
+    expect(tenant.pinHash.length).toBeGreaterThan(30);
+    expect(await verifyPin(ALPHA_PIN, tenant.pinHash, tenant.pinSalt)).toBe(true);
+    expect(await verifyPin('000000', tenant.pinHash, tenant.pinSalt)).toBe(false);
+    const other = await hashPin(ALPHA_PIN);
+    expect(other.hash).not.toBe(tenant.pinHash); // different salt
+  });
+
+  it('rejects a wrong or malformed PIN with a German message', async () => {
+    const wrong = await loginRequest('999999', freshIp());
+    expect(wrong.status).toBe(401);
+    expect(((await wrong.json()) as ApiErrorBody).error).toBe('Diese PIN stimmt leider nicht.');
+    expect(wrong.headers.get('Set-Cookie')).toBeNull();
+
+    const malformed = await loginRequest('12ab', freshIp());
+    expect(malformed.status).toBe(400);
+    expect(((await malformed.json()) as ApiErrorBody).error).toContain('PIN');
+  });
+
+  it('backs off exponentially after repeated failures, even for the correct PIN', async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 3; i++) expect((await loginRequest('111111', ip)).status).toBe(401);
+    const blocked = await loginRequest(ALPHA_PIN, ip);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(((await blocked.json()) as ApiErrorBody).error).toContain('Fehlversuche');
+    // Another device is not affected.
+    expect((await loginRequest(ALPHA_PIN, freshIp())).status).toBe(200);
+
+    expect([0, 2, 3, 4, 5, 20].map((n) => backoffDelayMs(n))).toEqual([0, 0, 5000, 10000, 20000, 900000]);
+  });
+
+  it('tracks the backoff per key in the database', async () => {
+    const db = createDb(env.DB);
+    const keys = [{ key: `tenant:test-${Date.now()}`, freeAttempts: 2 }];
+    expect(await throttleWaitSec(db, keys)).toBe(0);
+    await registerFailure(db, keys);
+    expect(await throttleWaitSec(db, keys)).toBe(0);
+    await registerFailure(db, keys);
+    expect(await throttleWaitSec(db, keys)).toBeGreaterThan(0);
+    expect((await throttleStore(db).get(keys[0]!.key))?.failures).toBe(2);
+  });
+});
+
+describe('session protection', () => {
+  it('protects the API and the app shell, but not /health', async () => {
+    const anonymous = client();
+    for (const path of ['/api/settings', '/api/recipes', '/api/plans/2026-12-07', '/api/bring', '/api/auth/session']) {
+      const res = await anonymous.get(path);
+      expect(res.status, path).toBe(401);
+      expect(((await res.json()) as ApiErrorBody).error).toBe('Bitte melde dich mit deiner PIN an.');
+    }
+    for (const path of ['/', '/woche', '/rezepte/abc']) {
+      const res = await anonymous.get(path);
+      expect(res.status, path).toBe(302);
+      expect(res.headers.get('Location')).toBe('/login');
+    }
+    expect((await anonymous.get('/health')).status).toBe(200);
+    expect((await anonymous.send('POST', '/api/does-not-exist', {})).status).toBe(401);
+  });
+
+  it('accepts a valid session and rejects tampered or expired ones', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const session = await alpha.json<SessionDto>('GET', '/api/auth/session');
+    expect(session.tenant.slug).toBe('alpha');
+
+    const [name, token] = alpha.cookie.split('=');
+    const [body, signature] = token!.split('.');
+    const forgedBody = btoa(JSON.stringify({ tenantId: 'someone-else', memberId: null, exp: 9999999999 })).replace(/=+$/, '');
+    for (const forged of [`${forgedBody}.${signature}`, `${body}.${signature!.slice(0, -2)}xx`, `${body}`, 'garbage']) {
+      expect((await client(`${name}=${forged}`).get('/api/settings')).status).toBe(401);
+    }
+
+    const expired = await signToken({ tenantId: session.tenant.id, memberId: null, exp: 1 }, env.SESSION_SECRET, 'session');
+    expect((await client(`${name}=${expired}`).get('/api/settings')).status).toBe(401);
+    // A token signed for another purpose (e.g. an export link) is not a session.
+    const wrongPurpose = await signToken({ tenantId: session.tenant.id, memberId: null, exp: 9999999999 }, env.SESSION_SECRET, 'bring-export');
+    expect((await client(`${name}=${wrongPurpose}`).get('/api/settings')).status).toBe(401);
+    expect(await verifyToken(wrongPurpose, env.SESSION_SECRET, 'bring-export')).not.toBeNull();
+  });
+
+  it('sends security headers and never caches API responses', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const res = await alpha.get('/api/settings');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('rejects cross-site form posts (CSRF)', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const forged = await SELF.fetch(`${ORIGIN}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: alpha.cookie, Origin: 'https://evil.example', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'x=1',
+    });
+    expect(forged.status).toBe(403);
+    expect(forged.headers.get('Set-Cookie')).toBeNull();
+  });
+
+  it('logs out by clearing the cookie', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const res = await alpha.send('POST', '/api/auth/logout', {});
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Set-Cookie')).toMatch(/mp_session=;/);
+  });
+
+  it('answers unknown API routes with 404 for a logged-in household', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const res = await alpha.get('/api/nope');
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as ApiErrorBody).code).toBe('not_found');
+  });
+});
+
+describe('changing the PIN', () => {
+  it('requires the current PIN, refuses a PIN of another household and survives a re-bootstrap', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const wrongCurrent = await alpha.send('POST', '/api/auth/pin', { currentPin: '000000', newPin: '424242' });
+    expect(wrongCurrent.status).toBe(400);
+
+    const taken = await alpha.send('POST', '/api/auth/pin', { currentPin: ALPHA_PIN, newPin: BETA_PIN });
+    expect(taken.status).toBe(400);
+    // The message must not reveal that the PIN belongs to someone else.
+    expect(((await taken.json()) as ApiErrorBody).error).not.toMatch(/Haushalt|vergeben|Beta/i);
+
+    expect((await alpha.send('POST', '/api/auth/pin', { currentPin: ALPHA_PIN, newPin: '424242' })).status).toBe(200);
+    expect((await loginRequest(ALPHA_PIN, freshIp())).status).toBe(401);
+    expect((await loginRequest('424242', freshIp())).status).toBe(200);
+
+    // The unchanged bootstrap secret must not reset the PIN chosen in the app.
+    await ensureBootstrap(env, createDb(env.DB));
+    expect((await loginRequest('424242', freshIp())).status).toBe(200);
+
+    // Restore for the other tests in this file.
+    const changed = await login('424242');
+    expect((await changed.send('POST', '/api/auth/pin', { currentPin: '424242', newPin: ALPHA_PIN })).status).toBe(200);
+  });
+});
+
+describe('missing configuration', () => {
+  it('fails closed when the secrets are not set', async () => {
+    const { app } = await import('../src/worker/index');
+    for (const broken of [
+      { ...env, SESSION_SECRET: undefined as unknown as string },
+      { ...env, SESSION_SECRET: 'change-me' },
+      { ...env, DATA_ENCRYPTION_KEY: '' },
+    ]) {
+      const api = await app.request('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: ALPHA_PIN }) }, broken);
+      expect(api.status).toBe(503);
+      expect(((await api.json()) as ApiErrorBody).code).toBe('not_configured');
+      expect(api.headers.get('Set-Cookie')).toBeNull();
+      expect((await app.request('/woche', {}, broken)).status).toBe(503);
+      expect((await app.request('/export/bring/x', {}, broken)).status).toBe(503);
+      expect((await app.request('/health', {}, broken)).status).toBe(200);
+    }
+  });
+});
+
+describe('bootstrap', () => {
+  it('re-applies a PIN only when the secret itself changed', async () => {
+    const db = createDb(env.DB);
+    await ensureBootstrap(env, db);
+    const before = (await tenantStore(db).getBySlug('beta'))!;
+    await ensureBootstrap(env, db);
+    expect((await tenantStore(db).getBySlug('beta'))!.pinHash).toBe(before.pinHash);
+
+    const rotated = { ...env, TENANT_BOOTSTRAP: JSON.stringify([{ slug: 'beta', name: 'Haushalt Beta', pin: '777777' }]) };
+    await ensureBootstrap(rotated, db);
+    const after = (await tenantStore(db).getBySlug('beta'))!;
+    expect(after.id).toBe(before.id);
+    expect(await verifyPin('777777', after.pinHash, after.pinSalt)).toBe(true);
+    await ensureBootstrap(env, db); // back to the configured PIN
+    expect((await loginRequest(BETA_PIN, freshIp())).status).toBe(200);
+  });
+
+  it('ignores a malformed secret without crashing or logging its content', async () => {
+    await expect(ensureBootstrap({ ...env, TENANT_BOOTSTRAP: '{not json' }, createDb(env.DB))).resolves.toBeUndefined();
+  });
+});
