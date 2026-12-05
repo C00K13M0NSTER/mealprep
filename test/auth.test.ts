@@ -45,6 +45,24 @@ describe('PIN login', () => {
     expect(other.hash).not.toBe(tenant.pinHash); // different salt
   });
 
+  it('still accepts a hash from before the round count was stored and renews it at login', async () => {
+    await loginRequest(BETA_PIN, freshIp());
+    const store = tenantStore(createDb(env.DB));
+    const before = (await store.getBySlug('beta'))!;
+    // 100 000 rounds without a prefix: what the first deployed version wrote.
+    const salt = new Uint8Array(16).fill(7);
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(BETA_PIN), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 }, key, 256);
+    await store.updatePin(before.id, new Uint8Array(bits).toBase64({ alphabet: 'base64url', omitPadding: true }), salt.toBase64({ alphabet: 'base64url', omitPadding: true }));
+
+    expect((await loginRequest('999999', freshIp())).status).toBe(401);
+    expect((await loginRequest(BETA_PIN, freshIp())).status).toBe(200);
+    const after = (await store.getBySlug('beta'))!;
+    expect(after.pinHash).toMatch(/^10000\./);
+    expect(await verifyPin(BETA_PIN, after.pinHash, after.pinSalt)).toBe(true);
+    expect((await loginRequest(BETA_PIN, freshIp())).status).toBe(200);
+  });
+
   it('rejects a wrong or malformed PIN with a German message', async () => {
     const wrong = await loginRequest('999999', freshIp());
     expect(wrong.status).toBe(401);
@@ -180,14 +198,18 @@ describe('changing the PIN', () => {
 describe('missing configuration', () => {
   it('fails closed when the secrets are not set', async () => {
     const { app } = await import('../src/worker/index');
-    for (const broken of [
-      { ...env, SESSION_SECRET: undefined as unknown as string },
-      { ...env, SESSION_SECRET: 'change-me' },
-      { ...env, DATA_ENCRYPTION_KEY: '' },
-    ]) {
+    for (const [broken, problem] of [
+      [{ ...env, SESSION_SECRET: undefined as unknown as string }, 'SESSION_SECRET fehlt'],
+      [{ ...env, SESSION_SECRET: 'change-me' }, 'SESSION_SECRET ist zu kurz'],
+      [{ ...env, DATA_ENCRYPTION_KEY: '' }, 'DATA_ENCRYPTION_KEY fehlt'],
+    ] as const) {
       const api = await app.request('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: ALPHA_PIN }) }, broken);
       expect(api.status).toBe(503);
-      expect(((await api.json()) as ApiErrorBody).code).toBe('not_configured');
+      const body = (await api.json()) as ApiErrorBody;
+      expect(body.code).toBe('not_configured');
+      // Names what is wrong, never a value.
+      expect(body.error).toContain(problem);
+      expect(body.error).not.toContain('change-me');
       expect(api.headers.get('Set-Cookie')).toBeNull();
       expect((await app.request('/woche', {}, broken)).status).toBe(503);
       expect((await app.request('/export/bring/x', {}, broken)).status).toBe(503);
@@ -215,5 +237,31 @@ describe('bootstrap', () => {
 
   it('ignores a malformed secret without crashing or logging its content', async () => {
     await expect(ensureBootstrap({ ...env, TENANT_BOOTSTRAP: '{not json' }, createDb(env.DB))).resolves.toBeUndefined();
+  });
+
+  it('accepts a dashboard variable of type JSON, which arrives already parsed', async () => {
+    const db = createDb(env.DB);
+    const parsed = [{ slug: 'gamma', name: 'Haushalt Gamma', pin: '864209' }] as unknown as string;
+    await ensureBootstrap({ ...env, TENANT_BOOTSTRAP: parsed }, db);
+    const gamma = (await tenantStore(db).getBySlug('gamma'))!;
+    expect(await verifyPin('864209', gamma.pinHash, gamma.pinSalt)).toBe(true);
+  });
+
+  it('says that no household is set up instead of rejecting the PIN', async () => {
+    const { app } = await import('../src/worker/index');
+    await env.DB.prepare('DELETE FROM tenants').run();
+    // The placeholder from the README is not a valid PIN, so no household gets created.
+    const placeholder = { ...env, TENANT_BOOTSTRAP: '[{"slug":"dahlmann","name":"Familie Dahlmann","pin":"######"}]' };
+    const res = await app.request(
+      '/api/auth/login',
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': freshIp() }, body: JSON.stringify({ pin: '123456' }) },
+      placeholder,
+    );
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as ApiErrorBody;
+    expect(body.code).toBe('not_configured');
+    expect(body.error).toContain('TENANT_BOOTSTRAP');
+    // The configured households come back with the next login.
+    expect((await loginRequest(ALPHA_PIN, freshIp())).status).toBe(200);
   });
 });

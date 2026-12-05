@@ -33,14 +33,30 @@ app.get('/health', (c) => c.json({ ok: true }));
  * so nothing but /health is served until they are set (`wrangler secret put …`).
  */
 const MIN_SECRET_LENGTH = 16;
+const REQUIRED_SECRETS = ['SESSION_SECRET', 'DATA_ENCRYPTION_KEY'] as const;
+
+/** What is wrong with the required secrets – names only, never a value. */
+function secretProblems(env: AppEnv): string[] {
+  return REQUIRED_SECRETS.flatMap((name) => {
+    const value: unknown = env[name];
+    if (typeof value !== 'string' || !value) return [`${name} fehlt`];
+    return value.length < MIN_SECRET_LENGTH ? [`${name} ist zu kurz (mindestens ${MIN_SECRET_LENGTH} Zeichen)`] : [];
+  });
+}
+
 app.use('*', async (c, next) => {
   const isApi = new URL(c.req.url).pathname.startsWith('/api/');
   const unavailable = (message: string, code: string) => (isApi ? c.json({ error: message, code }, 503) : c.text(message, 503));
 
-  const ready = [c.env.SESSION_SECRET, c.env.DATA_ENCRYPTION_KEY].every((s) => typeof s === 'string' && s.length >= MIN_SECRET_LENGTH);
-  if (!ready) {
-    console.error(JSON.stringify({ level: 'error', message: 'SESSION_SECRET / DATA_ENCRYPTION_KEY missing or too short' }));
-    return unavailable('Die App ist noch nicht fertig eingerichtet. Bitte die Secrets setzen (siehe README).', 'not_configured');
+  const problems = secretProblems(c.env);
+  if (problems.length) {
+    console.error(JSON.stringify({ level: 'error', message: 'required secrets missing or too short', problems }));
+    return unavailable(
+      `Die App ist noch nicht fertig eingerichtet: ${problems.join(', ')}. ` +
+        'Die Werte gehören im Cloudflare-Dashboard zum Worker unter „Settings → Variables and Secrets" – ' +
+        'nicht in die Build-Variablen. Details stehen in der README.',
+      'not_configured',
+    );
   }
   // Bring the database schema up to date before anything touches it (no-op once applied).
   try {

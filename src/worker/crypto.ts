@@ -3,8 +3,16 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Workers cap PBKDF2 at 100 000 iterations. */
-const PBKDF2_ITERATIONS = 100_000;
+/**
+ * Rounds for new PIN hashes. Far below what is recommended for passwords, on purpose:
+ * Cloudflare's free plan allows 10 ms of CPU time per request and 100 000 rounds alone
+ * take about 15 ms. A PIN of 4–8 digits has at most 10^8 candidates, so no round count
+ * protects it once the database is leaked; guessing is stopped by the rate limit and the
+ * growing delay on failed logins instead.
+ */
+const PBKDF2_ITERATIONS = 10_000;
+/** Workers cap PBKDF2 at 100 000 rounds; hashes stored without a round count used that many. */
+const MAX_PBKDF2_ITERATIONS = 100_000;
 
 export function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
   const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -36,20 +44,30 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 // ---------------------------------------------------------------- PIN hashing
-export async function hashPin(pin: string, salt: string = randomToken(16)): Promise<{ hash: string; salt: string }> {
+async function derivePin(pin: string, salt: string, iterations: number): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64Url(salt), iterations: PBKDF2_ITERATIONS },
-    key,
-    256,
-  );
-  return { hash: toBase64Url(bits), salt };
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: fromBase64Url(salt), iterations }, key, 256);
+  return toBase64Url(bits);
 }
 
-export async function verifyPin(pin: string, hash: string, salt: string): Promise<boolean> {
-  const computed = await hashPin(pin, salt);
-  return timingSafeEqual(computed.hash, hash);
+/** The stored hash is `<rounds>.<hash>`, so the round count can change without locking anyone out. */
+export async function hashPin(pin: string, salt: string = randomToken(16)): Promise<{ hash: string; salt: string }> {
+  return { hash: `${PBKDF2_ITERATIONS}.${await derivePin(pin, salt, PBKDF2_ITERATIONS)}`, salt };
 }
+
+const storedRounds = (hash: string): number => {
+  const separator = hash.indexOf('.');
+  return separator < 0 ? MAX_PBKDF2_ITERATIONS : Number(hash.slice(0, separator));
+};
+
+export async function verifyPin(pin: string, hash: string, salt: string): Promise<boolean> {
+  const iterations = storedRounds(hash);
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_PBKDF2_ITERATIONS) return false;
+  return timingSafeEqual(await derivePin(pin, salt, iterations), hash.slice(hash.indexOf('.') + 1));
+}
+
+/** True when a stored hash was made with another round count and should be renewed at the next login. */
+export const pinNeedsRehash = (hash: string): boolean => storedRounds(hash) !== PBKDF2_ITERATIONS;
 
 // ---------------------------------------------------------------- HMAC signing
 async function hmacKey(secret: string): Promise<CryptoKey> {

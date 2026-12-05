@@ -50,8 +50,8 @@ function wrangler(args: string[]): string {
 
 function hashPin(pin: string): { hash: string; salt: string } {
   const salt = randomBytes(16);
-  // Same parameters as src/worker/crypto.ts (PBKDF2-SHA256, 100k iterations, 256 bit).
-  return { hash: b64url(pbkdf2Sync(pin, salt, 100_000, 32, 'sha256')), salt: b64url(salt) };
+  // Same parameters and format as src/worker/crypto.ts (PBKDF2-SHA256, 256 bit, `<rounds>.<hash>`).
+  return { hash: `10000.${b64url(pbkdf2Sync(pin, salt, 10_000, 32, 'sha256'))}`, salt: b64url(salt) };
 }
 
 ensureDevVars();

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { changePinSchema, loginSchema } from '../../shared/schemas';
 import type { SessionDto } from '../../shared/types';
-import { hashPin, verifyPin } from '../crypto';
+import { hashPin, pinNeedsRehash, verifyPin } from '../crypto';
 import { createDb } from '../db/client';
 import { tenantStore } from '../db/global';
 import { createRepos } from '../db/repos';
@@ -65,10 +65,24 @@ authRoutes.post('/login', async (c) => {
 
   const tenant = await findTenantByPin(db, pin, hinted?.slug ?? null);
   if (!tenant) {
+    // No household at all is a setup problem, not a wrong PIN – say so instead of counting a failed attempt.
+    if (!(await tenantStore(db).list()).length) {
+      throw new HttpError(
+        503,
+        'Es ist noch kein Haushalt eingerichtet: TENANT_BOOTSTRAP fehlt oder hat nicht die erwartete Form ' +
+          '[{"slug":"familie","name":"Familie","pin":"123456"}] – slug aus Kleinbuchstaben, Ziffern und Bindestrich, PIN aus 4 bis 8 Ziffern.',
+        'not_configured',
+      );
+    }
     await registerFailure(db, keys);
     throw new HttpError(401, 'Diese PIN stimmt leider nicht.', 'invalid_pin');
   }
   await clearFailures(db, [keys[0] as ThrottleKey, ...(hinted ? [keys[1] as ThrottleKey] : [])]);
+  if (pinNeedsRehash(tenant.pinHash)) {
+    // The PIN is known to be right: renew a hash that was made with another round count.
+    const { hash, salt } = await hashPin(pin);
+    await tenantStore(db).updatePin(tenant.id, hash, salt);
+  }
   await createSession(c, tenant.id, null);
   return c.json(await sessionDto(c, tenant.id, null));
 });

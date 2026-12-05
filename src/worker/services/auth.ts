@@ -20,11 +20,12 @@ const bootstrapSchema = z.array(
  * unchanged secret that is one indexed lookup and one HMAC per household.
  */
 export async function ensureBootstrap(env: AppEnv, db: Db): Promise<void> {
-  const raw = env.TENANT_BOOTSTRAP ?? '';
+  // A variable of type "JSON" in the dashboard arrives already parsed, a secret as text.
+  const raw: unknown = env.TENANT_BOOTSTRAP;
   if (!raw) return;
   let entries: z.infer<typeof bootstrapSchema>;
   try {
-    entries = bootstrapSchema.parse(JSON.parse(raw));
+    entries = bootstrapSchema.parse(typeof raw === 'string' ? JSON.parse(raw) : raw);
   } catch {
     // Never log the secret's content.
     console.error(JSON.stringify({ level: 'error', message: 'TENANT_BOOTSTRAP is not valid JSON in the expected shape' }));

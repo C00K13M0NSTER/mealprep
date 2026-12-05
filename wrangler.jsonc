@@ -5,6 +5,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // Variables added in the Cloudflare dashboard stay in place when this file is deployed.
+  // Without it every deploy deletes them, which looks like "the secrets are set but missing".
+  "keep_vars": true,
+
   // `wrangler deploy` on its own (this is what Cloudflare's Git integration runs) builds
   // the app first. When `npm run build` already ran, wrangler uses the generated config.
   "build": { "command": "npm run build" },
