@@ -5,9 +5,14 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
 
+  // `wrangler deploy` on its own (this is what Cloudflare's Git integration runs) builds
+  // the app first. When `npm run build` already ran, wrangler uses the generated config.
+  "build": { "command": "npm run build" },
+
   // The worker runs first for every request so the PIN middleware protects the
   // app shell as well; static files are then served through the ASSETS binding.
   "assets": {
+    "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": true
