@@ -60,10 +60,14 @@ Stelle, die den Mandanten bestimmt.
 
 ## Einrichtung in Cloudflare (einmalig)
 
-Diese Schritte konnten bei der Entwicklung nicht gegen ein echtes Cloudflare-Konto getestet werden; geprüft ist
-der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
+Der Deploy über die Cloudflare-Git-Anbindung läuft im echten Konto durch. Das Verhalten der laufenden App bei
+Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Laufzeit getestet.
 
-1. **Secrets setzen** – ohne sie beantwortet der Worker alles außer `/health` mit HTTP 503:
+1. **Secrets setzen** – ohne sie beantwortet der Worker alles außer `/health` mit HTTP 503 und nennt in der
+   Meldung, welcher Wert fehlt oder zu kurz ist.
+
+   Im Dashboard: **Workers & Pages → mealprep → Settings → Variables and Secrets → Add**, Typ **Secret**, danach
+   **Deploy**. Oder im Terminal:
 
    ```bash
    npx wrangler secret put SESSION_SECRET        # Zufallswert, mind. 16 Zeichen
@@ -73,6 +77,16 @@ der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
 
    Zufallswert erzeugen: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
    `DATA_ENCRYPTION_KEY` verschlüsselt die Bring!-Zugangsdaten; wird er geändert, muss Bring! neu verbunden werden.
+   Bei `TENANT_BOOTSTRAP` die `######` durch die eigene PIN aus 4 bis 8 Ziffern ersetzen.
+
+   Wenn die Werte gesetzt sind und die App sie trotzdem vermisst, liegt es fast immer an einem dieser Punkte:
+
+   - Sie stehen unter **Settings → Build → Variables and secrets**. Das sind Variablen für den Build, die laufende
+     App sieht sie nicht. Sie gehören in den Abschnitt **Variables and Secrets** weiter oben auf derselben Seite.
+   - Der Name weicht ab (Groß-/Kleinschreibung, Leerzeichen am Ende).
+   - Sie wurden als Typ „Text" angelegt und danach wurde deployt: Frühere Stände dieser Konfiguration haben solche
+     Variablen bei jedem Deploy gelöscht. Inzwischen bleiben sie erhalten (`keep_vars` in `wrangler.jsonc`);
+     einmal neu anlegen, am besten als Typ „Secret".
 
 2. **Ressourcen**: `wrangler.jsonc` nennt die D1-Datenbank `mealprep` ohne ID; Wrangler legt sie beim ersten
    Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die Datenbank
@@ -82,8 +96,47 @@ der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
 3. **Domain**: Die Subdomain ist noch offen (CLAUDE.md §13). Sobald sie feststeht, den auskommentierten
    `routes`-Eintrag in `wrangler.jsonc` aktivieren.
 
-4. **KI (optional, empfohlen)**: `npx wrangler secret put ANTHROPIC_API_KEY`. Ohne Schlüssel nutzt die App Workers AI.
-   Erzwingen lässt sich der Anbieter über die Variable `LLM_PROVIDER` (`auto`, `anthropic`, `workers-ai`, `builtin`).
+4. **KI (optional)**: Ohne weiteres Zutun nutzt die App Workers AI, das im kostenlosen Plan enthalten ist.
+   Wer lieber Claude nutzt, setzt `npx wrangler secret put ANTHROPIC_API_KEY` – das ist ein kostenpflichtiger
+   Dienst von Anthropic. Erzwingen lässt sich der Anbieter über die Variable `LLM_PROVIDER`
+   (`auto`, `anthropic`, `workers-ai`, `builtin`).
+
+## Kosten: ausgelegt auf den kostenlosen Cloudflare-Plan
+
+Die App braucht nur Dienste, die im Free-Plan enthalten sind, und kein Zahlungsmittel im Konto:
+
+| Dienst | Wofür | Grenze im Free-Plan |
+|---|---|---|
+| Workers | App und API | 100.000 Aufrufe pro Tag, 10 ms CPU-Zeit pro Aufruf |
+| D1 | alle Daten, auch Rezeptfotos | 500 MB pro Datenbank, 50 Abfragen pro Aufruf |
+| Workers AI | neue Gerichte, Text- und Foto-Import | 10.000 Neuronen pro Tag |
+| Cron Triggers | Bring!-Abgleich, Wochenvorbereitung | 5 pro Konto, die App nutzt 2 |
+| Workers Builds | Deploy bei jedem Push | 3.000 Build-Minuten pro Monat |
+
+Ist ein Tageskontingent aufgebraucht, schlagen Aufrufe bis Mitternacht UTC fehl; berechnet wird im Free-Plan
+nichts. Fällt Workers AI aus, entwirft der eingebaute Generator die neuen Gerichte.
+
+Was dafür im Code beachtet ist:
+
+- **Abfragen pro Aufruf**: Lesezugriffe gehen gebündelt in einem `batch()` an D1, das als eine Abfrage zählt.
+  `test/free-plan.test.ts` fährt einen Haushalt mit 30 Rezepten durch alle schweren Endpunkte und beide Cron-Jobs
+  und schlägt fehl, sobald ein Aufruf mehr als 25 Abfragen braucht (aktuell höchstens 20).
+- **Cron**: Pro Lauf wird ein Haushalt vorbereitet und werden höchstens drei Bring!-Abgleiche ausgeführt; der
+  Rest folgt im nächsten Lauf fünf Minuten später.
+- **Bring!**: Alle Artikel einer Woche gehen in einem Sammelaufruf raus statt einzeln (Grenze: 50 externe Aufrufe).
+- **PIN-Hash**: PBKDF2 mit 10.000 Runden. Mehr Runden würden die CPU-Grenze sprengen und eine 4–8-stellige PIN
+  ohnehin nicht schützen; gegen Durchprobieren wirken Rate-Limit und wachsende Wartezeit.
+- **Fotos**: werden im Browser auf höchstens 1600 px verkleinert; ein Bild darf 1,4 MB groß sein. 500 MB reichen
+  damit für grob 1.000 bis 2.000 Rezeptfotos.
+
+**Nicht garantiert ist die CPU-Grenze von 10 ms.** Auf dem Entwicklungsrechner gemessen braucht eine
+Wochenplanung rund 2 ms, beim ersten Lauf nach dem Start aber rund 17 ms, weil der Code dann noch nicht optimiert
+ist – so verhält sich auch eine frisch gestartete Worker-Instanz. Cloudflare
+duldet laut [Doku](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) gelegentliche
+Überschreitungen und bricht erst ab, wenn ein Worker die Grenze regelmäßig reißt (Fehler 1102, „Worker exceeded
+resource limits"). Ob das in der Praxis auftritt, zeigt nur der Betrieb: Die CPU-Zeit jedes Aufrufs steht im
+Dashboard unter **Workers & Pages → mealprep → Observability**. Mit mehreren Haushalten wird außerdem der Login
+teurer, weil eine reine PIN-Anmeldung die PIN gegen jeden Haushalt prüfen muss.
 
 ## Deployment
 
@@ -131,7 +184,10 @@ Die Tabellen muss niemand anlegen: Das übernimmt der Worker beim ersten Aufruf.
 
 - alle 5 Minuten: ausstehende Bring!-Abgleiche (verzögert nach Planänderungen, Wiederholung nach Fehlern)
 - Samstag 02:00 UTC: Vorschlags-Vorrat auffüllen, Geschmacksprofil aktualisieren, alte Vorschläge archivieren,
-  Planentwurf für die kommende Woche anlegen
+  Planentwurf für die kommende Woche anlegen; außerdem ungenutzte Bilder und alte Login-Sperren löschen
+
+Die Wochenvorbereitung läuft pro Haushalt einmal je Woche. Gibt es mehrere Haushalte, übernimmt der Samstagslauf
+den ersten, die übrigen folgen am Wochenende einzeln in den 5-Minuten-Läufen, in denen kein Bring!-Abgleich ansteht.
 
 ## Rechtliches
 
