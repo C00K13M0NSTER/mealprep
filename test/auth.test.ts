@@ -264,6 +264,25 @@ describe('setup with nothing but APP_PIN', () => {
     expect((await post('/api/auth/login', { pin: '13579' }, bare(' "135 79"\n'))).status).toBe(200);
   });
 
+  it('lifts waiting times when a new PIN is set in the configuration', async () => {
+    const ip = freshIp();
+    const { app } = await import('../src/worker/index');
+    const attempt = (pin: string, config: AppEnv) =>
+      app.request(
+        '/api/auth/login',
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify({ pin }) },
+        config,
+      );
+    // Five requests in total: the rate limit allows five per minute and address.
+    for (let i = 0; i < 3; i++) expect((await attempt('0000', bare('2468'))).status).toBe(401);
+    // Locked: even the right PIN has to wait.
+    const locked = await attempt('2468', bare('2468'));
+    expect(locked.status).toBe(429);
+    expect(((await locked.json()) as ApiErrorBody).code).toBe('locked');
+    // The administrator sets a new PIN: it works at once.
+    expect((await attempt('8642', bare('8642'))).status).toBe(200);
+  });
+
   it('accepts the PIN on any address, also one whose first label is a household name', async () => {
     const { app } = await import('../src/worker/index');
     const config = { ...bare('2468'), TENANT_BOOTSTRAP: '[{"slug":"mealprep","name":"Früher eingerichtet","pin":"9753"}]' };

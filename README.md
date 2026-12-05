@@ -96,7 +96,9 @@ Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Lau
    - Nach dem Anlegen wurde nicht auf **Deploy** geklickt.
 
    Meldet die Anmeldung „Diese PIN stimmt leider nicht", obwohl die PIN stimmen müsste: `APP_PIN` einmal neu
-   setzen. Ist an der Einrichtung etwas falsch, steht es in der Meldung dabei.
+   setzen. Ist an der Einrichtung etwas falsch, steht es in der Meldung dabei. Nach mehreren Fehlversuchen
+   verlangt die Anmeldung eine Wartezeit („Zu viele Fehlversuche"), in der auch die richtige PIN abgewiesen
+   wird; eine neu gesetzte `APP_PIN` hebt alle Wartezeiten sofort auf.
 
 2. **Ressourcen**: `wrangler.jsonc` nennt die D1-Datenbank `mealprep` ohne ID; Wrangler legt sie beim ersten
    Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die Datenbank

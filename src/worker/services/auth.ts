@@ -130,18 +130,24 @@ export async function ensureBootstrap(env: AppEnv, db: Db): Promise<BootstrapSta
   }
 
   const store = tenantStore(db);
+  let pinApplied = false;
   for (const entry of entries) {
     const fingerprint = await hmac(env.SESSION_SECRET, `bootstrap:${entry.slug}:${entry.pin}`);
     const existing = await store.getBySlug(entry.slug);
     if (!existing) {
       const { hash, salt } = await hashPin(entry.pin);
       await store.create({ slug: entry.slug, name: entry.name, pinHash: hash, pinSalt: salt, bootstrapFingerprint: fingerprint });
+      pinApplied = true;
     } else if (existing.bootstrapFingerprint !== fingerprint) {
       const { hash, salt } = await hashPin(entry.pin);
       await store.updatePin(existing.id, hash, salt, fingerprint);
       if (existing.name !== entry.name) await store.rename(existing.id, entry.name);
+      pinApplied = true;
     }
   }
+  // Whoever can set a PIN in Cloudflare is the administrator: waiting times collected with
+  // the previous PIN end here, so a new PIN can be used right away.
+  if (pinApplied) await throttleStore(db).clearAll();
   return problems.length ? { state: 'invalid', problem: problems.join('; ') } : { state: 'ok' };
 }
 

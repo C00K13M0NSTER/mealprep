@@ -81,6 +81,9 @@ export function throttleStore(db: Db) {
     async clear(key: string) {
       await db.delete(authThrottle).where(eq(authThrottle.key, key));
     },
+    async clearAll() {
+      await db.delete(authThrottle);
+    },
     async purgeOlderThan(timestamp: number) {
       await db.delete(authThrottle).where(lt(authThrottle.updatedAt, timestamp));
     },
