@@ -120,7 +120,7 @@ Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Lau
    |---|---|---|
    | `WORKERS_AI_MODEL` | Mistral Small 3.1 (24B) | neue Gerichte, Text-Import, Bildbeschreibung |
    | `WORKERS_AI_VISION_MODEL` | Mistral Small 3.1 (24B) | Foto-Import (Screenshots, Buchseiten) |
-   | `WORKERS_AI_IMAGE_MODEL` | FLUX.2 klein 4B | Bilder für Gerichte ohne Foto (768×576) |
+   | `WORKERS_AI_IMAGE_MODEL` | FLUX.2 klein 4B | Bilder für Gerichte ohne Foto (896×672) |
 
    Gewählt nach Versuchen auf der laufenden App: Mistral schrieb in drei von drei Läufen gültige, sorgfältigere
    deutsche Rezepte und kostet etwa ein Drittel der Neuronen von Llama 3.3 70B. `gpt-oss-120b` schrieb noch
@@ -158,7 +158,9 @@ Was dafür im Code beachtet ist:
 - **Fotos**: werden im Browser auf höchstens 1600 px verkleinert; ein Bild darf 1,4 MB groß sein. 500 MB reichen
   damit für grob 1.000 bis 2.000 Rezeptfotos.
 - **KI-Bilder**: Ein Gericht ohne Foto bekommt ein Bild, sobald seine Karte sichtbar wird – einmal erzeugt, dann
-  gespeichert (rund 280 KB, laut Preisliste etwa 45 Neuronen). Pro Haushalt entstehen höchstens 40 Bilder am Tag.
+  gespeichert (rund 450 KB, laut Preisliste etwa 60 Neuronen). Pro Haushalt entstehen höchstens 40 Bilder am Tag.
+  Damit die Bilder nicht künstlich aussehen, beschreibt das Textmodell erst den fertigen Teller auf Englisch;
+  aufgenommen wird er als Handyfoto zu Hause bei Tageslicht, mit wechselndem Untergrund und Blickwinkel.
   Bilder archivierter Vorschläge werden wieder gelöscht. Auf der Rezeptseite lässt sich ein KI-Bild neu erzeugen;
   ein eigenes Foto wird nie ersetzt.
 

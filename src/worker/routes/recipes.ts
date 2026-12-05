@@ -7,7 +7,6 @@ import { createDb } from '../db/client';
 import { imageBytes, MAX_IMAGE_BYTES } from '../db/repos/images';
 import type { AppContext } from '../env';
 import { createLlmProvider } from '../llm';
-import { createImageGenerator } from '../llm/image';
 import { WorkersAiProvider } from '../llm/workers-ai';
 import { badRequest, HttpError, notFound, parseBody, parseWith } from '../middleware/errors';
 import { loadHousehold, loadRecipePool } from '../services/household';
@@ -152,49 +151,6 @@ recipeRoutes.post('/ai/test', async (c) => {
     accepted: result.suggestions.map((s) => ({ by: s.meta.provider, attempt: s.meta.attempt, recipe: s.recipe })),
     rejected: result.rejected,
   });
-});
-
-// TEMPORARY: picture preview for tuning prompt and model. Stores nothing. Remove after tuning.
-recipeRoutes.post('/ai/test-image', async (c) => {
-  const body = await parseBody(
-    c,
-    z.object({
-      recipeId: z.string().optional(),
-      prompt: z.string().max(2000).optional(),
-      system: z.string().max(1500).optional(),
-      style: z.string().max(1000).optional(),
-      model: z
-        .enum(['@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-1-schnell', '@cf/bytedance/stable-diffusion-xl-lightning'])
-        .optional(),
-      width: z.number().int().min(256).max(1280).optional(),
-      height: z.number().int().min(256).max(1280).optional(),
-      steps: z.number().int().min(1).max(8).optional(),
-      fields: z.record(z.string(), z.string().max(40)).optional(),
-    }),
-  );
-  const generator = createImageGenerator(c.env, body.model);
-  if (!generator) throw new HttpError(503, 'Bilder können hier nicht erstellt werden.', 'ai_unavailable');
-  let prompt = body.prompt;
-  if (!prompt) {
-    const recipe = body.recipeId ? await c.var.repos.recipes.get(body.recipeId) : null;
-    if (!recipe) throw notFound('Das Rezept');
-    const llm = createLlmProvider(c.env);
-    if (!llm) throw new HttpError(503, 'Keine KI.', 'ai_unavailable');
-    const sentence = await llm.complete({
-      system: body.system ?? '',
-      prompt: `Dish: ${recipe.title}\nIngredients: ${recipe.ingredients.slice(0, 12).map((i) => i.rawText).join(', ')}\nPreparation: ${recipe.steps.map((s) => s.text).join(' ').slice(0, 600)}`,
-      maxTokens: 160,
-    });
-    prompt = `${sentence.replace(/\s+/g, ' ').trim()} ${body.style ?? ''}`.trim();
-  }
-  try {
-    const image = await generator.generate(prompt, { width: body.width, height: body.height, steps: body.steps, fields: body.fields });
-    return new Response(Uint8Array.fromBase64(image.base64), {
-      headers: { 'content-type': image.contentType, 'x-image-prompt': encodeURIComponent(prompt).slice(0, 6000), 'cache-control': 'no-store' },
-    });
-  } catch (error) {
-    throw new HttpError(502, error instanceof Error ? error.message.slice(0, 300) : 'failed', 'ai_failed');
-  }
 });
 
 // ------------------------------------------------------------------ images (D1, private per household)

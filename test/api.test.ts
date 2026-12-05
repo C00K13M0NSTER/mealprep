@@ -343,7 +343,9 @@ describe('AI pictures for dishes without a photo', () => {
     // Its English description is what the image model sees, in card format.
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('pan-seared salmon fillet');
-    expect(prompts[0]).toContain('[768x576]');
+    expect(prompts[0]).toContain('[896x672]');
+    // A phone photo at home, not styled food photography: that keeps the picture from looking generated.
+    expect(prompts[0]).toContain('smartphone at home');
 
     const picture = await alpha.get(imageUrl);
     expect(picture.headers.get('Content-Type')).toBe('image/jpeg');
