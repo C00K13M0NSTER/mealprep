@@ -38,7 +38,7 @@ Für Text- und Foto-Import wird eine KI gebraucht (siehe unten).
 | `npm run typecheck` | TypeScript für Worker, Web und Skripte |
 | `npm run lint` | ESLint |
 | `npm run build` | Produktions-Build |
-| `npm run seed:build` | `migrations/0002_seed_catalog.sql` aus `seed/catalog.ts` neu erzeugen |
+| `npm run seed:build` | Katalog-Migration und das Migrations-Modul des Workers neu erzeugen |
 | `npm run seed:local` | lokale Datenbank einrichten und mit Demo-Daten füllen |
 
 ## Aufbau
@@ -85,19 +85,21 @@ Diese Schritte konnten bei der Entwicklung nicht gegen ein echtes Cloudflare-Kon
 
 ## Deployment
 
-Push auf `main` → GitHub Actions (`.github/workflows/deploy.yml`): Lint → Typecheck → Tests → Build →
-D1-Migrationen → `wrangler deploy`. Nie von Hand deployen.
+Jeder Push auf `main` rollt aus – nie von Hand deployen. Es gibt zwei Wege; **nur einen davon aktiv lassen**,
+sonst wird doppelt ausgerollt:
 
-Der Deploy-Job braucht die Repository-Secrets `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`.
-Fehlen sie, laufen nur die Prüfungen und der Deploy wird übersprungen.
+1. **Cloudflare-Git-Anbindung (Workers Builds)** – funktioniert mit den Standardeinstellungen: Cloudflare ruft
+   `npx wrangler deploy` auf, und `wrangler.jsonc` baut die App dabei selbst (`npm run build`).
+2. **GitHub Actions** (`.github/workflows/deploy.yml`): Lint → Typecheck → Tests → Build → D1-Migrationen →
+   `wrangler deploy`. Der Deploy-Job braucht die Repository-Secrets `CLOUDFLARE_API_TOKEN` und
+   `CLOUDFLARE_ACCOUNT_ID`; fehlen sie, laufen nur die Prüfungen und der Deploy wird übersprungen.
 
-Ist das Repository zusätzlich direkt mit Cloudflare verbunden (Workers Builds), deployt Cloudflare bei jedem Push
-selbst. Dann entweder dort einstellen
+Die Prüfungen aus GitHub Actions laufen in beiden Fällen bei jedem Push.
 
-- Build-Befehl: `npm run build`
-- Deploy-Befehl: `npx wrangler d1 migrations apply mealprep --remote && npx wrangler deploy`
-
-oder die Verbindung trennen und nur GitHub Actions deployen lassen – sonst wird doppelt ausgerollt.
+**Migrationen** wendet der Worker beim Start selbst an (`src/worker/db/migrate.ts`) und verbucht sie in derselben
+Tabelle wie `wrangler d1 migrations apply`. Dadurch ist auch der allererste Deploy sicher, bei dem die Datenbank
+erst angelegt wird. Nach einer neuen Migration `npm run seed:build` ausführen – ein Test schlägt fehl, wenn das
+vergessen wurde.
 
 ## Cron-Jobs
 
