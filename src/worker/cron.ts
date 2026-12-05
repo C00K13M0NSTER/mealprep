@@ -1,5 +1,6 @@
 import { addDays, todayIso, weekStartOf } from '../shared/dates';
 import { createDb } from './db/client';
+import { ensureMigrated } from './db/migrate';
 import { tenantStore, throttleStore } from './db/global';
 import { createRepos } from './db/repos';
 import type { AppEnv } from './env';
@@ -70,6 +71,7 @@ export async function runWeeklyPreparation(env: AppEnv, today = todayIso()): Pro
 }
 
 export async function handleScheduled(controller: ScheduledController, env: AppEnv): Promise<void> {
+  await ensureMigrated(env.DB);
   const outcomes = controller.cron === WEEKLY_CRON ? await runWeeklyPreparation(env) : await runBringSync(env);
   const failed = outcomes.filter((o) => !o.ok);
   if (failed.length) {

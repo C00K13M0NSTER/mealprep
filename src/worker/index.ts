@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { handleScheduled } from './cron';
+import { ensureMigrated } from './db/migrate';
 import type { AppContext, AppEnv } from './env';
 import { handleError, HttpError } from './middleware/errors';
 import { requireTenant, resolveTenant } from './middleware/tenant';
@@ -33,13 +34,22 @@ app.get('/health', (c) => c.json({ ok: true }));
  */
 const MIN_SECRET_LENGTH = 16;
 app.use('*', async (c, next) => {
+  const isApi = new URL(c.req.url).pathname.startsWith('/api/');
+  const unavailable = (message: string, code: string) => (isApi ? c.json({ error: message, code }, 503) : c.text(message, 503));
+
   const ready = [c.env.SESSION_SECRET, c.env.DATA_ENCRYPTION_KEY].every((s) => typeof s === 'string' && s.length >= MIN_SECRET_LENGTH);
-  if (ready) return next();
-  console.error(JSON.stringify({ level: 'error', message: 'SESSION_SECRET / DATA_ENCRYPTION_KEY missing or too short' }));
-  const message = 'Die App ist noch nicht fertig eingerichtet. Bitte die Secrets setzen (siehe README).';
-  return new URL(c.req.url).pathname.startsWith('/api/')
-    ? c.json({ error: message, code: 'not_configured' }, 503)
-    : c.text(message, 503);
+  if (!ready) {
+    console.error(JSON.stringify({ level: 'error', message: 'SESSION_SECRET / DATA_ENCRYPTION_KEY missing or too short' }));
+    return unavailable('Die App ist noch nicht fertig eingerichtet. Bitte die Secrets setzen (siehe README).', 'not_configured');
+  }
+  // Bring the database schema up to date before anything touches it (no-op once applied).
+  try {
+    await ensureMigrated(c.env.DB);
+  } catch (error) {
+    console.error(JSON.stringify({ level: 'error', message: 'database migration failed', detail: error instanceof Error ? error.message.slice(0, 300) : 'unknown' }));
+    return unavailable('Die Datenbank konnte nicht vorbereitet werden. Bitte versuche es gleich noch einmal.', 'database_unavailable');
+  }
+  return next();
 });
 
 app.route('/', exportRoutes);

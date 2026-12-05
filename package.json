@@ -13,7 +13,7 @@
     "typecheck": "wrangler types && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.web.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "eslint .",
     "cf-typegen": "wrangler types",
-    "seed:build": "tsx seed/build-catalog-migration.ts",
+    "seed:build": "tsx seed/build-catalog-migration.ts && tsx seed/build-migrations-module.ts",
     "seed:local": "tsx seed/seed-local.ts"
   },
   "dependencies": {
