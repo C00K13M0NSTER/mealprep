@@ -1,7 +1,7 @@
-import { addDays, todayIso, weekStartOf } from '../shared/dates';
+import { addDays, todayIso, weekdayIndex, weekStartOf } from '../shared/dates';
 import { createDb } from './db/client';
 import { ensureMigrated } from './db/migrate';
-import { imageStore, tenantStore, throttleStore } from './db/global';
+import { bringQueue, imageStore, tenantStore, throttleStore } from './db/global';
 import { createRepos } from './db/repos';
 import type { AppEnv } from './env';
 import { MAX_RETRIES, SYNC_DEBOUNCE_MS, syncPlanToBring } from './integrations/bring/sync';
@@ -15,6 +15,16 @@ import { archiveStaleSuggestions, ensurePool, POOL_TARGET, refreshTasteProfile }
  */
 export const WEEKLY_CRON = '0 2 * * SAT';
 
+/*
+ * Cloudflare's free plan allows 50 D1 queries and 10 ms of CPU time per invocation. A cron
+ * run therefore does a bounded amount of work and leaves the rest to the next run five
+ * minutes later, instead of looping over every household at once.
+ */
+/** One Bring! sync costs about ten D1 queries. */
+const MAX_SYNCS_PER_RUN = 3;
+/** Preparing one household (new dishes plus a draft plan) costs about 25 D1 queries. */
+const PREPARATIONS_PER_RUN = 1;
+
 type Outcome = { tenant: string; ok: boolean; detail?: string };
 
 /**
@@ -23,24 +33,25 @@ type Outcome = { tenant: string; ok: boolean; detail?: string };
  */
 export async function runBringSync(env: AppEnv, now = Date.now()): Promise<Outcome[]> {
   const db = createDb(env.DB);
-  const outcomes: Outcome[] = [];
-  for (const tenant of await tenantStore(db).list()) {
-    const repos = createRepos(db, tenant.id);
-    const conn = await repos.bring.get();
-    if (!conn?.pendingPlanId || !conn.pendingSince || !conn.autoSync || !conn.listUuid) continue;
-    if (conn.retryCount >= MAX_RETRIES) continue;
+  const due = (await bringQueue(db).pending()).filter((conn) => {
+    if (!conn.pendingSince || conn.retryCount >= MAX_RETRIES) return false;
     // Debounce first, then back off: 5, 10, 20 … minutes between retries.
     const wait = conn.retryCount === 0 ? SYNC_DEBOUNCE_MS : Math.min(6 * 3600_000, 5 * 60_000 * 2 ** (conn.retryCount - 1));
     const reference = conn.retryCount === 0 ? conn.pendingSince : (conn.lastSyncedAt ?? conn.pendingSince);
-    if (now - Math.max(reference, conn.pendingSince) < wait) continue;
+    return now - Math.max(reference, conn.pendingSince) >= wait;
+  });
+
+  const outcomes: Outcome[] = [];
+  for (const { tenantId, slug, pendingPlanId } of due.slice(0, MAX_SYNCS_PER_RUN)) {
+    if (!pendingPlanId) continue;
     try {
+      const repos = createRepos(db, tenantId);
       const household = await loadHousehold(db, repos);
-      const list = await repos.shopping.getList(conn.pendingPlanId);
-      const items = list ? await repos.shopping.items(list.id) : [];
-      const result = await syncPlanToBring(env, repos, conn.pendingPlanId, items, household.bringNames);
-      outcomes.push({ tenant: tenant.slug, ok: result.ok });
+      const list = await repos.shopping.listWithItems(pendingPlanId);
+      const result = await syncPlanToBring(env, repos, pendingPlanId, list?.items ?? [], household.bringNames);
+      outcomes.push({ tenant: slug, ok: result.ok });
     } catch (error) {
-      outcomes.push({ tenant: tenant.slug, ok: false, detail: error instanceof Error ? error.name : 'error' });
+      outcomes.push({ tenant: slug, ok: false, detail: error instanceof Error ? error.name : 'error' });
     }
   }
   return outcomes;
@@ -49,13 +60,19 @@ export async function runBringSync(env: AppEnv, now = Date.now()): Promise<Outco
 /**
  * Weekly preparation per household (CLAUDE.md §6a pool strategy): archive stale
  * suggestions, refresh the taste profile, refill the pool of new dishes and prepare a
- * draft plan for the coming week if there is none yet.
+ * draft plan for the coming week if there is none yet. Handles at most `limit`
+ * households that were not prepared for that week yet.
  */
-export async function runWeeklyPreparation(env: AppEnv, today = todayIso()): Promise<Outcome[]> {
+export async function runWeeklyPreparation(env: AppEnv, today = todayIso(), limit = PREPARATIONS_PER_RUN): Promise<Outcome[]> {
   const db = createDb(env.DB);
+  const store = tenantStore(db);
   const outcomes: Outcome[] = [];
   const nextWeek = addDays(weekStartOf(today), 7);
-  for (const tenant of await tenantStore(db).list()) {
+  const waiting = (await store.list()).filter((tenant) => tenant.preparedWeek !== nextWeek);
+  for (const tenant of waiting.slice(0, limit)) {
+    // Claimed before the work starts: overlapping runs skip it, and a household whose
+    // preparation fails is reported once instead of being retried every five minutes.
+    if (!(await store.claimPreparation(tenant.id, nextWeek))) continue;
     try {
       const repos = createRepos(db, tenant.id);
       const household = await loadHousehold(db, repos);
@@ -69,14 +86,27 @@ export async function runWeeklyPreparation(env: AppEnv, today = todayIso()): Pro
       outcomes.push({ tenant: tenant.slug, ok: false, detail: error instanceof Error ? error.name : 'error' });
     }
   }
-  await throttleStore(db).purgeOlderThan(Date.now() - 7 * 86_400_000);
-  await imageStore(db).purgeUnused(Date.now() - 86_400_000);
   return outcomes;
+}
+
+/** Removes data nobody needs any more: old login throttle entries and unused images. */
+export async function runHousekeeping(env: AppEnv, now = Date.now()): Promise<void> {
+  const db = createDb(env.DB);
+  await throttleStore(db).purgeOlderThan(now - 7 * 86_400_000);
+  await imageStore(db).purgeUnused(now - 86_400_000);
 }
 
 export async function handleScheduled(controller: ScheduledController, env: AppEnv): Promise<void> {
   await ensureMigrated(env.DB);
-  const outcomes = controller.cron === WEEKLY_CRON ? await runWeeklyPreparation(env) : await runBringSync(env);
+  let outcomes: Outcome[];
+  if (controller.cron === WEEKLY_CRON) {
+    outcomes = await runWeeklyPreparation(env);
+    await runHousekeeping(env);
+  } else {
+    outcomes = await runBringSync(env);
+    // Households the weekly run did not get to are prepared over the weekend, one per quiet run.
+    if (!outcomes.length && weekdayIndex(todayIso()) >= 5) outcomes = await runWeeklyPreparation(env);
+  }
   const failed = outcomes.filter((o) => !o.ok);
   if (failed.length) {
     console.error(JSON.stringify({ level: 'error', scope: 'cron', cron: controller.cron, failed }));

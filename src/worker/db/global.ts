@@ -1,11 +1,11 @@
-import { and, eq, isNotNull, lt, notInArray, or } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, ne, notInArray, or } from 'drizzle-orm';
 import type { CatalogIngredient } from '../../shared/catalog';
 import type { BaseUnit, CategoryKey, IngredientRole, IngredientTag } from '../../shared/domain';
 import { buildCatalogIndex, type CatalogIndex } from '../../shared/ingredients';
 import { safeJsonParse } from '../../shared/json';
 import { newId } from '../crypto';
 import type { Db } from './client';
-import { authThrottle, images, ingredientsCatalog, recipes, tenants } from './schema';
+import { authThrottle, bringConnections, images, ingredientsCatalog, recipes, tenants } from './schema';
 
 /**
  * Global (not tenant-scoped) data access: the tenant registry, login throttling and the
@@ -21,9 +21,21 @@ export function tenantStore(db: Db) {
     getById: async (id: string) => (await db.select().from(tenants).where(eq(tenants.id, id)).limit(1))[0] ?? null,
     getBySlug: async (slug: string) => (await db.select().from(tenants).where(eq(tenants.slug, slug)).limit(1))[0] ?? null,
     async create(input: { slug: string; name: string; pinHash: string; pinSalt: string; bootstrapFingerprint: string | null }) {
-      const row: TenantRow = { id: newId(), createdAt: Date.now(), ...input };
+      const row: TenantRow = { id: newId(), createdAt: Date.now(), preparedWeek: null, ...input };
       await db.insert(tenants).values(row);
       return row;
+    },
+    /**
+     * Claims the weekly preparation of a household for the given week. False when another
+     * cron run already took it, so two overlapping runs never prepare the same household.
+     */
+    async claimPreparation(id: string, week: string): Promise<boolean> {
+      const claimed = await db
+        .update(tenants)
+        .set({ preparedWeek: week })
+        .where(and(eq(tenants.id, id), or(isNull(tenants.preparedWeek), ne(tenants.preparedWeek, week))))
+        .returning({ id: tenants.id });
+      return claimed.length > 0;
     },
     async updatePin(id: string, pinHash: string, pinSalt: string, bootstrapFingerprint?: string | null) {
       await db
@@ -50,6 +62,33 @@ export function throttleStore(db: Db) {
     async purgeOlderThan(timestamp: number) {
       await db.delete(authThrottle).where(lt(authThrottle.updatedAt, timestamp));
     },
+  };
+}
+
+/** Which households wait for a Bring! sync – one query for the cron instead of one per household. */
+export function bringQueue(db: Db) {
+  return {
+    pending: () =>
+      db
+        .select({
+          tenantId: bringConnections.tenantId,
+          slug: tenants.slug,
+          pendingPlanId: bringConnections.pendingPlanId,
+          pendingSince: bringConnections.pendingSince,
+          retryCount: bringConnections.retryCount,
+          lastSyncedAt: bringConnections.lastSyncedAt,
+        })
+        .from(bringConnections)
+        .innerJoin(tenants, eq(tenants.id, bringConnections.tenantId))
+        .where(
+          and(
+            isNotNull(bringConnections.pendingPlanId),
+            isNotNull(bringConnections.pendingSince),
+            isNotNull(bringConnections.listUuid),
+            eq(bringConnections.autoSync, true),
+          ),
+        )
+        .orderBy(bringConnections.pendingSince),
   };
 }
 
@@ -94,17 +133,18 @@ export interface Catalog {
   index: CatalogIndex;
 }
 
-const CATALOG_TTL_MS = 5 * 60_000;
-let cached: { at: number; catalog: Catalog } | null = null;
+let cached: Catalog | null = null;
 
-/** The global ingredient catalog; cached per isolate because it changes only with migrations. */
-export async function loadCatalog(db: Db, now: number = Date.now()): Promise<Catalog> {
-  if (cached && now - cached.at < CATALOG_TTL_MS && cached.catalog.items.length) return cached.catalog;
+/**
+ * The global ingredient catalog. It changes only with a migration, i.e. with a deploy,
+ * which starts fresh isolates – so it is loaded once per isolate and kept.
+ */
+export async function loadCatalog(db: Db): Promise<Catalog> {
+  if (cached?.items.length) return cached;
   const rows = await db.select().from(ingredientsCatalog).orderBy(ingredientsCatalog.name);
   const items = rows.map(toCatalogIngredient);
-  const catalog = { items, index: buildCatalogIndex(items) };
-  cached = { at: now, catalog };
-  return catalog;
+  cached = { items, index: buildCatalogIndex(items) };
+  return cached;
 }
 
 export function resetCatalogCache(): void {

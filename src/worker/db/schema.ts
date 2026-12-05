@@ -11,6 +11,7 @@ export const tenants = sqliteTable('tenants', {
   pinSalt: text('pin_salt').notNull(),
   bootstrapFingerprint: text('bootstrap_fingerprint'),
   createdAt: integer('created_at').notNull(),
+  preparedWeek: text('prepared_week'),
 });
 
 export const authThrottle = sqliteTable('auth_throttle', {

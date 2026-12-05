@@ -16,6 +16,8 @@ import type {
 } from '../src/shared/types';
 import { verifyToken } from '../src/worker/crypto';
 import { runBringSync, runWeeklyPreparation, WEEKLY_CRON } from '../src/worker/cron';
+import { createDb } from '../src/worker/db/client';
+import { tenantStore } from '../src/worker/db/global';
 import { ALPHA_PIN, BETA_PIN, client, login, type Client } from './http';
 
 const WEEK = '2026-12-07';
@@ -349,14 +351,24 @@ describe('import and AI availability', () => {
 describe('cron jobs', () => {
   it('prepares next week for onboarded households and keeps the pool filled', async () => {
     const { api } = await setupHousehold(ALPHA_PIN);
-    const outcomes = await runWeeklyPreparation(env, '2026-12-05');
+    const outcomes = await runWeeklyPreparation(env, '2026-12-05', 10);
     expect(outcomes.find((o) => o.tenant === 'alpha')).toMatchObject({ ok: true });
     const { plan } = await api.json<{ plan: PlanDto | null }>('GET', `/api/plans/${WEEK}`);
     expect(plan?.entries.length).toBe(5);
     const pool = await api.json<RecipeCardDto[]>('GET', '/api/recipes?status=suggested');
     expect(pool.length).toBeGreaterThanOrEqual(8);
-    // Running it again neither duplicates the plan nor fails.
-    expect((await runWeeklyPreparation(env, '2026-12-05')).every((o) => o.ok)).toBe(true);
+    // A household is prepared once per week: later runs leave it alone.
+    expect(await runWeeklyPreparation(env, '2026-12-05', 10)).toEqual([]);
+    expect((await api.json<RecipeCardDto[]>('GET', '/api/recipes?status=suggested')).length).toBe(pool.length);
+  });
+
+  it('prepares one household per run, so a run stays within the free plan limits', async () => {
+    await login(ALPHA_PIN);
+    const db = createDb(env.DB);
+    const before = (await tenantStore(db).list()).filter((t) => t.preparedWeek !== '2027-01-04').length;
+    expect(before).toBeGreaterThanOrEqual(2);
+    await runWeeklyPreparation(env, '2026-12-30');
+    expect((await tenantStore(db).list()).filter((t) => t.preparedWeek !== '2027-01-04')).toHaveLength(before - 1);
   });
 
   it('has nothing to sync when no household connected Bring!', async () => {

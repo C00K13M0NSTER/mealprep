@@ -181,17 +181,13 @@ export interface CatalogIndex {
   sortedTerms: string[];
 }
 
-export function buildCatalogIndex(catalog: readonly CatalogIngredient[]): CatalogIndex {
-  const byId = new Map<string, CatalogIngredient>();
+function buildTerms(catalog: readonly CatalogIngredient[]): Pick<CatalogIndex, 'terms' | 'sortedTerms'> {
   const terms = new Map<string, string>();
   const add = (term: string, id: string) => {
     const key = normalizeName(term);
     if (key && !terms.has(key)) terms.set(key, id);
   };
-  for (const item of catalog) {
-    byId.set(item.id, item);
-    add(item.name, item.id);
-  }
+  for (const item of catalog) add(item.name, item.id);
   // Names win over synonyms, exact entries win over stems.
   for (const item of catalog) for (const syn of item.synonyms) add(syn, item.id);
   for (const item of catalog) {
@@ -200,7 +196,23 @@ export function buildCatalogIndex(catalog: readonly CatalogIngredient[]): Catalo
     }
   }
   const sortedTerms = [...terms.keys()].sort((a, b) => b.length - a.length);
-  return { byId, terms, sortedTerms };
+  return { terms, sortedTerms };
+}
+
+export function buildCatalogIndex(catalog: readonly CatalogIngredient[]): CatalogIndex {
+  // The term index takes a few milliseconds to build and only free-text matching needs
+  // it, so it is built on first use; most requests only look ingredients up by id.
+  let matching: Pick<CatalogIndex, 'terms' | 'sortedTerms'> | null = null;
+  const lazy = () => (matching ??= buildTerms(catalog));
+  return {
+    byId: new Map(catalog.map((item) => [item.id, item])),
+    get terms() {
+      return lazy().terms;
+    },
+    get sortedTerms() {
+      return lazy().sortedTerms;
+    },
+  };
 }
 
 /** Maps a free-text ingredient name to a catalog id, or null when nothing fits. */

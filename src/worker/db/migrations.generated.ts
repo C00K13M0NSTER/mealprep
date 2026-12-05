@@ -19,4 +19,8 @@ export const MIGRATIONS: Migration[] = [
     name: "0003_images.sql",
     sql: "-- Recipe photos and import screenshots, private per household.\n-- Stored in D1 instead of R2 so the app runs on Cloudflare's free plan without an R2\n-- subscription. Base64 text on purpose: D1 hands BLOBs back as number arrays, which\n-- would cost far more CPU time to turn into a response body.\nCREATE TABLE images (\n  tenant_id TEXT NOT NULL,\n  key TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  content_type TEXT NOT NULL,\n  data_base64 TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY (tenant_id, key)\n);\nCREATE INDEX idx_images_cleanup ON images (kind, created_at);\n",
   },
+  {
+    name: "0004_prepared_week.sql",
+    sql: "-- Week (its Monday) the weekly preparation last ran for a household. The cron prepares\n-- one household per run so that each run stays within the free plan's limits; this\n-- column tells the next run who is still waiting.\nALTER TABLE tenants ADD COLUMN prepared_week TEXT;\n",
+  },
 ];
