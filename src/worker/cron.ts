@@ -9,8 +9,11 @@ import { loadHousehold } from './services/household';
 import { generatePlan } from './services/plans';
 import { archiveStaleSuggestions, ensurePool, POOL_TARGET, refreshTasteProfile } from './services/suggestions';
 
-/** Cron expression of the weekly preparation run (Saturday 02:00 UTC = Friday night). */
-export const WEEKLY_CRON = '0 2 * * 6';
+/**
+ * Cron expression of the weekly preparation run (Saturday 02:00 UTC = Friday night).
+ * Must be identical to the entry in wrangler.jsonc: the runtime passes that string back.
+ */
+export const WEEKLY_CRON = '0 2 * * SAT';
 
 type Outcome = { tenant: string; ok: boolean; detail?: string };
 

@@ -15,7 +15,7 @@ import type {
   TasteProfileDto,
 } from '../src/shared/types';
 import { verifyToken } from '../src/worker/crypto';
-import { runBringSync, runWeeklyPreparation } from '../src/worker/cron';
+import { runBringSync, runWeeklyPreparation, WEEKLY_CRON } from '../src/worker/cron';
 import { ALPHA_PIN, BETA_PIN, client, login, type Client } from './http';
 
 const WEEK = '2026-12-07';
@@ -360,5 +360,13 @@ describe('cron jobs', () => {
 
   it('has nothing to sync when no household connected Bring!', async () => {
     expect(await runBringSync(env)).toEqual([]);
+  });
+
+  it('uses exactly the weekly cron expression that is configured in wrangler.jsonc', () => {
+    // The runtime hands the configured string back; a mismatch would silently skip the weekly run.
+    expect(env.TEST_CRONS).toHaveLength(2);
+    expect(env.TEST_CRONS).toContain(WEEKLY_CRON);
+    // Cloudflare counts 1 = Sunday … 7 = Saturday, so the weekday is spelled out.
+    expect(WEEKLY_CRON).toMatch(/\bSAT$/);
   });
 });

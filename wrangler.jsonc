@@ -33,8 +33,10 @@
 
   "triggers": {
     // every 5 min: Bring! sync retry / debounced auto-sync
-    // Sat 02:00 UTC (Friday night): refresh suggestion pool, prepare next week
-    "crons": ["*/5 * * * *", "0 2 * * 6"]
+    // Sat 02:00 UTC (Friday night): refresh suggestion pool, prepare next week.
+    // Day names on purpose: Cloudflare counts 1 = Sunday … 7 = Saturday.
+    // Keep in sync with WEEKLY_CRON in src/worker/cron.ts (a test checks this).
+    "crons": ["*/5 * * * *", "0 2 * * SAT"]
   },
 
   "vars": {
