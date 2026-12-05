@@ -300,13 +300,16 @@ describe('setup with nothing but APP_PIN', () => {
     const health = async (config: AppEnv) => (await app.request('/health', {}, config)).text();
     expect(JSON.parse(await health(bare('2468')))).toEqual({
       ok: true,
-      setup: { appPin: 'set', tenantBootstrap: 'missing', sessionSecret: 'generated', dataEncryptionKey: 'missing' },
+      setup: { appPin: 'set', tenantBootstrap: 'missing', sessionSecret: 'generated', dataEncryptionKey: 'missing', ai: 'builtin' },
     });
     const full = { ...bare('24a8'), TENANT_BOOTSTRAP: '{kaputt 5512', SESSION_SECRET: 'kurz-7781', DATA_ENCRYPTION_KEY: 'ein-langer-schluessel-9364' };
     const text = await health(full);
-    expect(JSON.parse(text).setup).toEqual({ appPin: 'invalid', tenantBootstrap: 'invalid', sessionSecret: 'too_short', dataEncryptionKey: 'set' });
+    expect(JSON.parse(text).setup).toEqual({ appPin: 'invalid', tenantBootstrap: 'invalid', sessionSecret: 'too_short', dataEncryptionKey: 'set', ai: 'builtin' });
     expect(text).not.toMatch(/24a8|5512|7781|9364/);
     expect(JSON.parse(await health(bare(undefined))).setup.appPin).toBe('missing');
+    const withKey = await health({ ...bare('2468'), LLM_PROVIDER: 'auto', ANTHROPIC_API_KEY: 'sk-geheim-4471' });
+    expect(JSON.parse(withKey).setup.ai).toBe('anthropic');
+    expect(withKey).not.toContain('4471');
   });
 
   it('asks for the encryption key only when Bring! is connected', async () => {

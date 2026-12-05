@@ -4,6 +4,7 @@ import { hashPin, hmac, verifyPin } from '../crypto';
 import type { Db } from '../db/client';
 import { tenantStore, throttleStore, type TenantRow } from '../db/global';
 import type { AppEnv } from '../env';
+import { createLlmProvider } from '../llm';
 
 const bootstrapSchema = z
   .array(
@@ -85,6 +86,8 @@ export function setupStatus(env: AppEnv) {
     tenantBootstrap: isUnset(env.TENANT_BOOTSTRAP) ? 'missing' : 'entries' in parseBootstrap(env.TENANT_BOOTSTRAP) ? 'set' : 'invalid',
     sessionSecret: secret(env.SESSION_SECRET, 'generated'),
     dataEncryptionKey: secret(env.DATA_ENCRYPTION_KEY, 'missing'),
+    /** Which AI writes new dishes and reads imports: anthropic, workers-ai or builtin (rule-based, no import from text or photos). */
+    ai: createLlmProvider(env)?.name ?? 'builtin',
   };
 }
 

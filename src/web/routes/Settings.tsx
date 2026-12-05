@@ -528,6 +528,33 @@ function BringSection() {
             </Field>
           </div>
           {connect.isError ? <Notice tone="error">{errorMessage(connect.error)}</Notice> : null}
+          <details className="border-line rounded-2xl border text-sm">
+            <summary className="flex min-h-11 cursor-pointer items-center px-4 font-semibold">
+              Ihr meldet euch bei Bring! mit Google, Apple oder Facebook an?
+            </summary>
+            <div className="text-muted flex flex-col gap-2 px-4 pb-3">
+              <p>
+                Dann hat euer Bring!-Konto noch kein eigenes Passwort. Legt einmal eines fest – die Anmeldung über Google
+                funktioniert danach weiterhin:
+              </p>
+              <ul className="list-disc pl-5">
+                <li>In der Bring!-App: Profil → Weitere Einstellungen → Passwort ändern</li>
+                <li>
+                  Oder im Browser:{' '}
+                  <a
+                    href="https://web.getbring.com/app/settings/resetpassword"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-forest-800 font-semibold underline"
+                  >
+                    Passwort bei Bring! festlegen
+                    <span className="sr-only"> (öffnet in einem neuen Tab)</span>
+                  </a>
+                </li>
+              </ul>
+              <p>Tragt hier anschließend die E-Mail-Adresse eures Google-Kontos und dieses Passwort ein.</p>
+            </div>
+          </details>
           <p className="text-muted text-sm">
             Die Zugangsdaten werden verschlüsselt gespeichert und nur für den Abgleich mit Bring! verwendet. Bring! bietet
             dafür keine offizielle Schnittstelle – sollte sie sich ändern, könnt ihr die Liste weiterhin über „In Bring!

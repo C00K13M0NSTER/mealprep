@@ -13,7 +13,7 @@ Läuft auf Cloudflare Workers (Hono + D1), Frontend mit React, Vite und Tailwind
 - **Neuvorschläge**: Das System entwirft jede Woche neue Gerichte im Stil eurer Lieblingsrezepte. Jeder Vorschlag wird vor dem Speichern gegen eure Vorgaben geprüft; Nährwerte und Preis werden aus dem eigenen Zutatenkatalog berechnet. Das Geschmacksprofil ist im Profil sichtbar und editierbar.
 - **Rezepte**: Bibliothek mit Suche und Filtern, Portionsrechner, Kochmodus (große Schrift, Timer, Display bleibt an), eigenes Anlegen, Import per Link (schema.org), Text oder Foto – immer mit Prüfschritt vor dem Speichern.
 - **Einkaufsliste**: zusammengefasst, auf Einkaufsmengen gerundet, nach Supermarkt-Gängen sortiert, Vorrat wird abgezogen.
-- **Bring!**: automatischer Abgleich nach „Plan bestätigen"; ändert nur Artikel, die die App selbst gesetzt hat. Als Ausweichweg der offizielle Bring!-Import über einen signierten 24-Stunden-Link.
+- **Bring!**: automatischer Abgleich nach „Plan bestätigen"; ändert nur Artikel, die die App selbst gesetzt hat. Als Ausweichweg der offizielle Bring!-Import über einen signierten 24-Stunden-Link. Verbunden wird mit E-Mail und Passwort des Bring!-Kontos; wer sich dort über Google, Apple oder Facebook anmeldet, legt in Bring! einmal ein Passwort fest (Profil → Weitere Einstellungen → Passwort ändern) – die bisherige Anmeldung bleibt daneben bestehen.
 - **Vorkoch-Session**, **Nährwert-Übersicht**, **PWA** mit Offline-Lesezugriff auf Plan, Rezepte und Liste.
 
 ## Lokal starten

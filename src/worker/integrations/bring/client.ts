@@ -103,6 +103,10 @@ export class BringClient {
 
   /** POST bringauth with e-mail and password. */
   async login(email: string, password: string): Promise<BringAuth> {
+    // Accounts created with Google, Apple or Facebook have no password until one is set in Bring!.
+    const rejected =
+      'E-Mail oder Passwort für Bring! stimmen nicht. Meldet ihr euch bei Bring! über Google, Apple oder Facebook an, ' +
+      'legt dort zuerst ein Passwort fest (Profil → Weitere Einstellungen → Passwort ändern).';
     let response: Response;
     try {
       response = await this.request('bringauth', {
@@ -111,12 +115,12 @@ export class BringClient {
       });
     } catch (error) {
       if (error instanceof BringError && (error.kind === 'auth' || error.status === 400)) {
-        throw new BringError('auth', 'E-Mail oder Passwort für Bring! stimmen nicht.', error.status);
+        throw new BringError('auth', rejected, error.status);
       }
       throw error;
     }
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if ('error' in data) throw new BringError('auth', 'E-Mail oder Passwort für Bring! stimmen nicht.');
+    if ('error' in data) throw new BringError('auth', rejected);
     return this.toAuth(data);
   }
 
