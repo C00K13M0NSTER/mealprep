@@ -153,6 +153,7 @@ function RecipeDetailView({ recipe }: { recipe: RecipeDetailDto }) {
 
       <article>
         <RecipeImage recipe={recipe} className="aspect-[16/9] max-h-80 w-full rounded-3xl sm:aspect-[21/9]" />
+        {recipe.imageGenerated ? <p className="text-muted mt-1.5 text-xs">Bild von der KI erstellt – kein Foto des Gerichts.</p> : null}
 
         <header className="mt-5">
           <div className="flex flex-wrap gap-1.5">

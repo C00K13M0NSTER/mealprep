@@ -9,8 +9,9 @@ import {
   type SuggestionContext,
 } from '../../suggestions';
 import type { Repos } from '../db/repos';
+import { isAiImageKey } from '../db/repos/images';
 import type { AppEnv } from '../env';
-import { createLlmProvider } from '../llm';
+import { createLlmProvider, type LlmProvider } from '../llm';
 import { buildRecipePool, poolReads, toPlanner, type HouseholdContext, type RecipePool } from './household';
 
 /** Size of the pre-generated pool the cron job keeps per household (CLAUDE.md §6a). */
@@ -69,6 +70,10 @@ export interface GenerateOptions {
   plannedTitles?: string[];
   maxTimeMin?: number | null;
   seed?: number;
+  /** Generate and validate, but store nothing (used by the AI self-test). */
+  dryRun?: boolean;
+  /** Use this provider instead of the configured one; null forces the rule-based generator. */
+  llm?: LlmProvider | null;
 }
 
 /** Generates validated new dishes and stores them as `source = generated`, `status = suggested`. */
@@ -109,7 +114,8 @@ export async function generateIntoPool(
     seed: options.seed ?? (Date.now() & 0x7fffffff),
   };
 
-  const result = await generateSuggestions(ctx, createLlmProvider(env));
+  const result = await generateSuggestions(ctx, options.llm !== undefined ? options.llm : createLlmProvider(env));
+  if (options.dryRun) return { ids: [], result };
   const ids = await repos.recipes.createMany(
     result.suggestions.map((suggestion) => ({
       input: suggestion.recipe,
@@ -150,10 +156,10 @@ export async function archiveStaleSuggestions(repos: Repos, now = Date.now()): P
     const disliked = (signal?.rating ?? 0) < 0;
     return disliked || (now - recipe.createdAt > STALE_AFTER_WEEKS * WEEK_MS && !signal?.cookedCount);
   });
-  await repos.recipes.patch(
-    stale.map((recipe) => recipe.id),
-    { status: 'archived' },
-  );
+  const ids = stale.map((recipe) => recipe.id);
+  await repos.recipes.patch(ids, { status: 'archived' });
+  // Archived suggestions are never shown again; their AI pictures only cost storage.
+  await repos.recipes.clearImages(stale.filter((recipe) => isAiImageKey(recipe.imageKey)).map((recipe) => recipe.id));
   return stale.length;
 }
 

@@ -6,6 +6,7 @@ import { createDb } from '../db/client';
 import { tenantStore } from '../db/global';
 import { createRepos } from '../db/repos';
 import type { AppContext } from '../env';
+import { createImageGenerator } from '../llm/image';
 import { createSession, destroySession } from '../middleware/auth';
 import { HttpError, parseBody } from '../middleware/errors';
 import { enforceLoginRateLimit, ipKey } from '../middleware/rateLimit';
@@ -41,6 +42,7 @@ async function sessionDto(c: Parameters<typeof resolveTenant>[0], tenantId: stri
     memberId,
     onboardingDone: settings.onboardingDone,
     appName: c.env.APP_NAME ?? 'Mealprep',
+    dishImages: createImageGenerator(c.env) !== null,
   };
 }
 

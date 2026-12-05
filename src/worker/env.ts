@@ -12,6 +12,7 @@ export interface AppEnv {
   ANTHROPIC_MODEL?: string;
   WORKERS_AI_MODEL?: string;
   WORKERS_AI_VISION_MODEL?: string;
+  WORKERS_AI_IMAGE_MODEL?: string;
 
   /** Name and slug of the household that APP_PIN belongs to. */
   HOUSEHOLD_NAME?: string;

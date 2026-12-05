@@ -6,9 +6,11 @@ import { newId } from '../crypto';
 import { createDb } from '../db/client';
 import { imageBytes, MAX_IMAGE_BYTES } from '../db/repos/images';
 import type { AppContext } from '../env';
+import { createLlmProvider } from '../llm';
+import { WorkersAiProvider } from '../llm/workers-ai';
 import { badRequest, HttpError, notFound, parseBody, parseWith } from '../middleware/errors';
 import { loadHousehold, loadRecipePool } from '../services/household';
-import { createRecipe, ownsImageKey, toCardDto, toDetailDto, updateRecipe } from '../services/recipes';
+import { createRecipe, ensureDishImage, ownsImageKey, toCardDto, toDetailDto, updateRecipe } from '../services/recipes';
 import { adoptSuggestion, generateIntoPool, POOL_TARGET, refreshTasteProfile } from '../services/suggestions';
 
 export const recipeRoutes = new Hono<AppContext>();
@@ -107,6 +109,44 @@ recipeRoutes.post('/suggestions/generate', async (c) => {
   if (available >= POOL_TARGET) return c.json({ created: 0, message: 'Es gibt bereits genug Neuvorschläge.' });
   const { ids, result } = await generateIntoPool(c.env, c.var.repos, household, { count });
   return c.json({ created: ids.length, usedFallback: result.usedFallback });
+});
+
+/** Gives a dish without a photo an AI picture; answers with the existing one when there is one. */
+recipeRoutes.post('/recipes/:id/image', async (c) => {
+  return c.json({ imageUrl: await ensureDishImage(c.env, createDb(c.env.DB), c.var.repos, c.req.param('id')) });
+});
+
+/** Models that may be tried with the self-test; all of them are included in the free plan. */
+const TESTABLE_MODELS = [
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/openai/gpt-oss-120b',
+  '@cf/openai/gpt-oss-20b',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/google/gemma-4-26b-a4b-it',
+  '@cf/qwen/qwen3.8-27b',
+  '@cf/moonshotai/kimi-k2.5',
+  '@cf/nvidia/nemotron-3-120b-a12b',
+] as const;
+
+/**
+ * AI self-test: lets the configured model (or one from the list) write one dish for this
+ * household and reports what the validation says. Nothing is stored.
+ */
+recipeRoutes.post('/ai/test', async (c) => {
+  const { model } = await parseBody(c, z.object({ model: z.enum(TESTABLE_MODELS).optional() }));
+  const household = await loadHousehold(createDb(c.env.DB), c.var.repos);
+  const llm = model && c.env.AI ? new WorkersAiProvider(c.env.AI, model) : createLlmProvider(c.env);
+  const started = Date.now();
+  const { result } = await generateIntoPool(c.env, c.var.repos, household, { count: 1, dryRun: true, llm });
+  return c.json({
+    provider: llm?.name ?? 'builtin',
+    model: model ?? (llm?.name === 'workers-ai' ? c.env.WORKERS_AI_MODEL : llm?.name === 'anthropic' ? c.env.ANTHROPIC_MODEL : null) ?? null,
+    ms: Date.now() - started,
+    usedFallback: result.usedFallback,
+    accepted: result.suggestions.map((s) => ({ by: s.meta.provider, attempt: s.meta.attempt, recipe: s.recipe })),
+    rejected: result.rejected,
+  });
 });
 
 // ------------------------------------------------------------------ images (D1, private per household)

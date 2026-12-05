@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { CuisineKey, EquipmentKey, RecipeStatus, SourceKey, UnitKey } from '../../../shared/domain';
 import { safeJsonParse } from '../../../shared/json';
 import type { RecipeInput } from '../../../shared/schemas';
@@ -274,6 +274,24 @@ export function recipesRepo(db: Db, tenantId: string) {
       await runBatch(
         db,
         chunkRows(ids, 1).map((chunk) => db.update(recipes).set(set).where(and(scope, inArray(recipes.id, chunk)))),
+      );
+    },
+
+    /** Attaches a picture to a recipe that has none. False when it got one in the meantime. */
+    async setImageIfMissing(id: string, imageKey: string): Promise<boolean> {
+      const updated = await db
+        .update(recipes)
+        .set({ imageR2Key: imageKey, updatedAt: Date.now() })
+        .where(and(scope, eq(recipes.id, id), isNull(recipes.imageR2Key)))
+        .returning({ id: recipes.id });
+      return updated.length > 0;
+    },
+
+    /** Detaches the pictures of the given recipes; the unused images are purged by the housekeeping. */
+    async clearImages(ids: readonly string[]): Promise<void> {
+      await runBatch(
+        db,
+        chunkRows([...ids], 1).map((chunk) => db.update(recipes).set({ imageR2Key: null }).where(and(scope, inArray(recipes.id, chunk)))),
       );
     },
 

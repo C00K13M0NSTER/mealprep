@@ -85,7 +85,9 @@ export async function generateSuggestions(
         const answer = await llm.complete({ system, prompt, maxTokens: Math.min(8000, 1200 * missing + 800) });
         candidates = llmResponseSchema.parse(extractJson(answer));
       } catch (error) {
-        feedback.push(`Antwort war kein gültiges JSON im geforderten Format (${error instanceof Error ? error.message : 'Fehler'}).`);
+        const reason = `Antwort war kein gültiges JSON im geforderten Format (${error instanceof Error ? error.message.slice(0, 200) : 'Fehler'}).`;
+        rejected.push({ title: `(Antwort ${attempt} von ${llm.name})`, reasons: [reason] });
+        feedback.push(reason);
         continue;
       }
       for (const candidate of candidates) {

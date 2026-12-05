@@ -18,6 +18,8 @@ export interface SessionDto {
   memberId: string | null;
   onboardingDone: boolean;
   appName: string;
+  /** Whether dishes without a photo can get an AI picture here. */
+  dishImages: boolean;
 }
 
 export interface MemberDto {
@@ -54,6 +56,8 @@ export interface RecipeCardDto {
   sourceRef: string | null;
   favorite: boolean;
   imageUrl: string | null;
+  /** True when the picture was made by the AI for a dish without a photo. */
+  imageGenerated: boolean;
   /** Category of the main ingredient, used for the placeholder illustration. */
   illustration: string;
   tags: string[];

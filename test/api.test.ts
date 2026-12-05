@@ -18,6 +18,9 @@ import { verifyToken } from '../src/worker/crypto';
 import { runBringSync, runWeeklyPreparation, WEEKLY_CRON } from '../src/worker/cron';
 import { createDb } from '../src/worker/db/client';
 import { tenantStore } from '../src/worker/db/global';
+import { createRepos } from '../src/worker/db/repos';
+import type { AppEnv } from '../src/worker/env';
+import { DAILY_AI_IMAGES } from '../src/worker/services/recipes';
 import { ALPHA_PIN, BETA_PIN, client, login, type Client } from './http';
 
 const WEEK = '2026-12-07';
@@ -282,6 +285,93 @@ describe('cross-tenant access through the API', () => {
     expect(hijack.status).toBe(400);
 
     expect((await fetchUpload(alpha, new Uint8Array([1, 2, 3]), 'application/pdf')).status).toBe(400);
+  });
+});
+
+describe('AI pictures for dishes without a photo', () => {
+  const PICTURE = 'QUJD'.repeat(400); // "ABC" × 400 as base64
+  function withFakeAi() {
+    const prompts: string[] = [];
+    const ai = {
+      run: async (_model: string, input: { prompt: string }) => {
+        prompts.push(input.prompt);
+        return { image: PICTURE };
+      },
+    };
+    return { prompts, config: { ...(env as unknown as AppEnv), LLM_PROVIDER: 'auto', AI: ai as unknown as Ai } satisfies AppEnv };
+  }
+  const call = async (config: AppEnv, api: Client, method: string, path: string, body?: unknown) => {
+    const { app } = await import('../src/worker/index');
+    return app.request(
+      path,
+      {
+        method,
+        headers: { Cookie: api.cookie, ...(method !== 'GET' ? { Origin: 'https://mealprep.test', 'Content-Type': 'application/json' } : {}) },
+        body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
+      },
+      config,
+    );
+  };
+
+  it('creates the picture once, stores it for the household and marks it as AI-made', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const beta = await login(BETA_PIN);
+    const { id } = await alpha.json<{ id: string }>('POST', '/api/recipes', recipe('Lachs mit Brokkoli und Reis', [['Lachsfilet', 500, 'g'], ['Brokkoli', 400, 'g'], ['Reis', 300, 'g'], ['Salz', 1, 'tl']]));
+    const { prompts, config } = withFakeAi();
+
+    const session = (await (await call(config, alpha, 'GET', '/api/auth/session')).json()) as { dishImages: boolean };
+    expect(session.dishImages).toBe(true);
+
+    const first = await call(config, alpha, 'POST', `/api/recipes/${id}/image`);
+    expect(first.status).toBe(200);
+    const { imageUrl } = (await first.json()) as { imageUrl: string };
+    expect(imageUrl).toMatch(/^\/api\/images\/t\/[^/]+\/recipes\/ai-.+\.jpg$/);
+    // The dish and what is visibly in it go into the prompt; pantry basics do not.
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('Lachs mit Brokkoli und Reis');
+    expect(prompts[0]).toContain('Lachsfilet');
+    expect(prompts[0]).not.toContain('Salz');
+
+    const picture = await alpha.get(imageUrl);
+    expect(picture.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(new TextDecoder().decode(await picture.arrayBuffer())).toBe('ABC'.repeat(400));
+    expect((await beta.get(imageUrl)).status).toBe(404);
+    expect((await call(config, beta, 'POST', `/api/recipes/${id}/image`)).status).toBe(404);
+
+    // Asking again returns the stored picture without another AI call.
+    expect(((await (await call(config, alpha, 'POST', `/api/recipes/${id}/image`)).json()) as { imageUrl: string }).imageUrl).toBe(imageUrl);
+    expect(prompts).toHaveLength(1);
+    expect(await alpha.json<RecipeDetailDto>('GET', `/api/recipes/${id}`)).toMatchObject({ imageUrl, imageGenerated: true });
+  });
+
+  it('says so when no AI is available and stops at the daily allowance', async () => {
+    const alpha = await login(ALPHA_PIN);
+    const { id } = await alpha.json<{ id: string }>('POST', '/api/recipes', recipe('Nudeln mit Pesto', [['Nudeln', 400, 'g']]));
+    // The test configuration has no AI (LLM_PROVIDER = builtin).
+    const unavailable = await alpha.send('POST', `/api/recipes/${id}/image`, {});
+    expect(unavailable.status).toBe(503);
+    expect(((await unavailable.json()) as ApiErrorBody).code).toBe('ai_unavailable');
+    expect((await alpha.json<{ dishImages: boolean }>('GET', '/api/auth/session')).dishImages).toBe(false);
+
+    const tenantId = (await alpha.json<{ tenant: { id: string } }>('GET', '/api/auth/session')).tenant.id;
+    const repos = createRepos(createDb(env.DB), tenantId);
+    for (let i = 0; i < DAILY_AI_IMAGES; i++) await repos.images.putBase64(`t/${tenantId}/recipes/ai-voll-${i}.jpg`, 'recipes', 'image/jpeg', 'QUJD');
+    const { prompts, config } = withFakeAi();
+    const full = await call(config, alpha, 'POST', `/api/recipes/${id}/image`);
+    expect(full.status).toBe(429);
+    expect(((await full.json()) as ApiErrorBody).code).toBe('image_quota');
+    expect(prompts).toHaveLength(0);
+  });
+
+  it('lets the self-test write a dish without storing it', async () => {
+    const { api } = await setupHousehold(ALPHA_PIN);
+    const before = (await api.json<RecipeCardDto[]>('GET', '/api/recipes?status=suggested')).length;
+    const result = await api.json<{ provider: string; usedFallback: boolean; accepted: { recipe: { title: string } }[] }>('POST', '/api/ai/test', {});
+    expect(result).toMatchObject({ provider: 'builtin', usedFallback: true });
+    expect(result.accepted).toHaveLength(1);
+    expect(result.accepted[0]!.recipe.title.length).toBeGreaterThan(3);
+    expect((await api.json<RecipeCardDto[]>('GET', '/api/recipes?status=suggested')).length).toBe(before);
+    expect((await api.send('POST', '/api/ai/test', { model: '@cf/irgendein/modell' })).status).toBe(400);
   });
 });
 

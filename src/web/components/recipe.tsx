@@ -1,7 +1,9 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { SOURCES } from '../../shared/domain';
 import type { RecipeCardDto } from '../../shared/types';
 import { formatCents } from '../../shared/units';
+import { useDishImage } from '../lib/dishImages';
 import { Icon } from './icons';
 import { Badge, cx } from './ui';
 
@@ -18,27 +20,42 @@ const ILLUSTRATIONS: Record<string, { emoji: string; from: string; to: string }>
   veggie: { emoji: '🥦', from: '#D9F0D0', to: '#A8D79A' },
 };
 
-/** Recipe photo, or a placeholder illustration by category when there is none (CLAUDE.md §6a.5). */
+/** Recipe photo; without one an AI picture is fetched, with the category illustration as placeholder (CLAUDE.md §6a.5). */
 export function RecipeImage({
   recipe,
   className,
 }: {
-  recipe: Pick<RecipeCardDto, 'imageUrl' | 'illustration' | 'title'>;
+  recipe: Pick<RecipeCardDto, 'imageUrl' | 'illustration' | 'title'> & { id?: string };
   className?: string;
 }) {
-  if (recipe.imageUrl) {
-    return <img src={recipe.imageUrl} alt="" loading="lazy" decoding="async" className={cx('object-cover', className)} />;
-  }
+  const frame = useRef<HTMLDivElement>(null);
+  const generated = useDishImage(recipe.id, !recipe.imageUrl, frame);
+  const src = recipe.imageUrl ?? generated.url;
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const loaded = !!src && loadedSrc === src;
   const art = ILLUSTRATIONS[recipe.illustration] ?? ILLUSTRATIONS.veggie!;
   return (
     <div
+      ref={frame}
       aria-hidden="true"
-      className={cx('flex items-center justify-center', className)}
+      className={cx('relative flex items-center justify-center overflow-hidden', className)}
       style={{ background: `linear-gradient(135deg, ${art.from}, ${art.to})` }}
     >
-      <span className="text-[min(4.5rem,45cqh)] drop-shadow-sm" style={{ containerType: 'normal' }}>
-        {art.emoji}
-      </span>
+      {loaded ? null : (
+        <span className={cx('text-[min(4.5rem,45cqh)] drop-shadow-sm', generated.pending && 'animate-pulse')} style={{ containerType: 'normal' }}>
+          {art.emoji}
+        </span>
+      )}
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoadedSrc(src)}
+          className={cx('absolute inset-0 h-full w-full object-cover transition-opacity duration-500', loaded ? 'opacity-100' : 'opacity-0')}
+        />
+      ) : null}
     </div>
   );
 }
