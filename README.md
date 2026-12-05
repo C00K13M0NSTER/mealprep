@@ -3,7 +3,7 @@
 Wochenplanung, Rezeptsammlung und Einkaufsliste für unseren Haushalt – mit automatischem Abgleich nach Bring!.
 Die fachliche Spezifikation steht in [CLAUDE.md](./CLAUDE.md).
 
-Läuft auf Cloudflare Workers (Hono + D1 + R2 + KV), Frontend mit React, Vite und Tailwind.
+Läuft auf Cloudflare Workers (Hono + D1 + R2), Frontend mit React, Vite und Tailwind.
 
 ## Was die App kann
 
@@ -74,9 +74,9 @@ der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
    Zufallswert erzeugen: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
    `DATA_ENCRYPTION_KEY` verschlüsselt die Bring!-Zugangsdaten; wird er geändert, muss Bring! neu verbunden werden.
 
-2. **Ressourcen**: `wrangler.jsonc` nennt D1 (`mealprep`), R2 (`mealprep-images`) und KV ohne IDs; Wrangler legt sie
-   beim ersten Deploy an. Wer die IDs lieber festschreibt, legt die Ressourcen selbst an und trägt
-   `database_id` bzw. `id` in `wrangler.jsonc` ein.
+2. **Ressourcen**: `wrangler.jsonc` nennt D1 (`mealprep`) und R2 (`mealprep-images`) ohne IDs; Wrangler legt sie
+   beim ersten Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die
+   Datenbank selbst an und trägt `database_id` in `wrangler.jsonc` ein. Einen KV-Namespace braucht die App nicht.
 
 3. **Domain**: Die Subdomain ist noch offen (CLAUDE.md §13). Sobald sie feststeht, den auskommentierten
    `routes`-Eintrag in `wrangler.jsonc` aktivieren.
@@ -113,11 +113,15 @@ Die beiden Ursachen, die beim ersten Deploy zu erwarten sind:
   [Cloudflare-Doku](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token) kein D1-Recht
   und kann die Datenbank `mealprep` deshalb weder anlegen noch finden. Abhilfe, eine von beiden:
   - Unter **Mein Profil → API-Token** das Token bearbeiten und **Account → D1 → Bearbeiten** ergänzen, dann den
-    Build im Dashboard erneut starten. Wrangler legt D1, KV und R2 dann selbst an.
+    Build im Dashboard erneut starten. Wrangler legt D1 und R2 dann selbst an.
   - Oder die Datenbank von Hand anlegen (Dashboard oder `npx wrangler d1 create mealprep`) und ihre `database_id`
     in `wrangler.jsonc` beim Eintrag `d1_databases` ergänzen.
 - **R2 ist im Konto noch nicht aktiviert.** Dann lässt sich der Bucket `mealprep-images` nicht anlegen. R2 einmalig
   im Dashboard aktivieren und den Build erneut starten.
+- **`a namespace with this account ID and title already exists [code: 10014]`.** Ein früherer Stand der
+  Konfiguration enthielt eine ungenutzte KV-Bindung; ein abgebrochener Deploy hat den Namespace `mealprep-cache`
+  angelegt, den Wrangler beim nächsten Versuch nicht wiederfand. Die Bindung ist entfernt. Der übrig gebliebene
+  Namespace kann unter **Storage & Databases → KV** gelöscht werden.
 
 Die Tabellen muss niemand anlegen: Das übernimmt der Worker beim ersten Aufruf.
 

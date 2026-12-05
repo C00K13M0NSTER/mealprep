@@ -4,7 +4,6 @@ import type { Repos } from './db/repos';
 export interface AppEnv {
   DB: D1Database;
   IMAGES: R2Bucket;
-  CACHE: KVNamespace;
   ASSETS: Fetcher;
   LOGIN_LIMITER?: RateLimit;
   AI?: Ai;
