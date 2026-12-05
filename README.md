@@ -60,7 +60,8 @@ Stelle, die den Mandanten bestimmt.
 
 ## Einrichtung in Cloudflare (einmalig)
 
-Diese Schritte konnten bei der Entwicklung nicht gegen ein echtes Cloudflare-Konto getestet werden.
+Diese Schritte konnten bei der Entwicklung nicht gegen ein echtes Cloudflare-Konto getestet werden; geprüft ist
+der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
 
 1. **Secrets setzen** – ohne sie beantwortet der Worker alles außer `/health` mit HTTP 503:
 
@@ -88,8 +89,10 @@ Diese Schritte konnten bei der Entwicklung nicht gegen ein echtes Cloudflare-Kon
 Jeder Push auf `main` rollt aus – nie von Hand deployen. Es gibt zwei Wege; **nur einen davon aktiv lassen**,
 sonst wird doppelt ausgerollt:
 
-1. **Cloudflare-Git-Anbindung (Workers Builds)** – funktioniert mit den Standardeinstellungen: Cloudflare ruft
-   `npx wrangler deploy` auf, und `wrangler.jsonc` baut die App dabei selbst (`npm run build`).
+1. **Cloudflare-Git-Anbindung (Workers Builds)**: Cloudflare ruft `npx wrangler deploy` auf, und
+   `wrangler.jsonc` baut die App dabei selbst (`npm run build`). Ein eigener Build-Befehl ist nicht nötig.
+   **Einmalige Voraussetzung:** Das von Cloudflare erzeugte Build-Token darf Workers, KV und R2 verwalten,
+   aber kein D1 – siehe „Wenn der Cloudflare-Build fehlschlägt".
 2. **GitHub Actions** (`.github/workflows/deploy.yml`): Lint → Typecheck → Tests → Build → D1-Migrationen →
    `wrangler deploy`. Der Deploy-Job braucht die Repository-Secrets `CLOUDFLARE_API_TOKEN` und
    `CLOUDFLARE_ACCOUNT_ID`; fehlen sie, laufen nur die Prüfungen und der Deploy wird übersprungen.
@@ -100,6 +103,23 @@ Die Prüfungen aus GitHub Actions laufen in beiden Fällen bei jedem Push.
 Tabelle wie `wrangler d1 migrations apply`. Dadurch ist auch der allererste Deploy sicher, bei dem die Datenbank
 erst angelegt wird. Nach einer neuen Migration `npm run seed:build` ausführen – ein Test schlägt fehl, wenn das
 vergessen wurde.
+
+### Wenn der Cloudflare-Build fehlschlägt
+
+Das Log steht im Cloudflare-Dashboard unter **Workers & Pages → mealprep → Deployments → Build**.
+Die beiden Ursachen, die beim ersten Deploy zu erwarten sind:
+
+- **D1-Recht fehlt am Build-Token.** Das automatisch erzeugte Token („Workers Builds …") hat laut
+  [Cloudflare-Doku](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token) kein D1-Recht
+  und kann die Datenbank `mealprep` deshalb weder anlegen noch finden. Abhilfe, eine von beiden:
+  - Unter **Mein Profil → API-Token** das Token bearbeiten und **Account → D1 → Bearbeiten** ergänzen, dann den
+    Build im Dashboard erneut starten. Wrangler legt D1, KV und R2 dann selbst an.
+  - Oder die Datenbank von Hand anlegen (Dashboard oder `npx wrangler d1 create mealprep`) und ihre `database_id`
+    in `wrangler.jsonc` beim Eintrag `d1_databases` ergänzen.
+- **R2 ist im Konto noch nicht aktiviert.** Dann lässt sich der Bucket `mealprep-images` nicht anlegen. R2 einmalig
+  im Dashboard aktivieren und den Build erneut starten.
+
+Die Tabellen muss niemand anlegen: Das übernimmt der Worker beim ersten Aufruf.
 
 ## Cron-Jobs
 
