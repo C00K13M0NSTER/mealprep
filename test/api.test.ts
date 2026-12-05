@@ -272,6 +272,7 @@ describe('cross-tenant access through the API', () => {
     expect(own.status).toBe(200);
     expect(own.headers.get('Content-Type')).toBe('image/jpeg');
     expect(own.headers.get('Cache-Control')).toContain('private');
+    expect([...new Uint8Array(await own.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
     expect((await beta.get(url)).status).toBe(404);
     expect((await client().get(url)).status).toBe(401);
     // B cannot attach A's image to its own recipe.

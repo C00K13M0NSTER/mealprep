@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { SOURCES } from '../../shared/domain';
 import { importPhotosSchema, importTextSchema, importUrlSchema } from '../../shared/schemas';
 import type { ImportDraftDto } from '../../shared/types';
-import { newId, toBase64Url } from '../crypto';
+import { newId } from '../crypto';
 import { createDb } from '../db/client';
 import { loadCatalog } from '../db/global';
 import type { AppContext } from '../env';
@@ -39,11 +39,6 @@ function toUserError(error: unknown): HttpError {
   }
   throw error;
 }
-
-const toBase64 = (bytes: ArrayBuffer) => {
-  const b64url = toBase64Url(bytes);
-  return b64url.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64url.length + 3) % 4);
-};
 
 /** URL import: JSON-LD → microdata → LLM on the cleaned page text. */
 importRoutes.post('/import/url', async (c) => {
@@ -84,7 +79,7 @@ importRoutes.post('/import/url', async (c) => {
       if (image) {
         const extension = image.contentType.split('/')[1] === 'jpeg' ? 'jpg' : image.contentType.split('/')[1];
         imageKey = `t/${c.var.tenantId}/recipes/${newId()}.${extension}`;
-        await c.env.IMAGES.put(imageKey, image.bytes, { httpMetadata: { contentType: image.contentType } });
+        await repos.images.put(imageKey, 'recipes', image.contentType, image.bytes);
       }
     }
 
@@ -95,6 +90,9 @@ importRoutes.post('/import/url', async (c) => {
       sourceRef: source === 'web' ? new URL(finalUrl).hostname.replace(/^www\./, '') : sourceLabel,
       imageKey,
     });
+    if (parsed.imageUrl && !imageKey) {
+      warnings.push('Das Foto der Seite konnte nicht übernommen werden. Du kannst gleich ein eigenes hinzufügen.');
+    }
     await repos.importJobs.finish(jobId, { status: 'done', resultJson: JSON.stringify({ title: recipe.title, method }) });
     return c.json<ImportDraftDto>({ jobId, draft: recipe, method, warnings });
   } catch (error) {
@@ -139,9 +137,9 @@ importRoutes.post('/import/photos', async (c) => {
   try {
     const images: LlmImage[] = [];
     for (const key of input.imageKeys) {
-      const object = await c.env.IMAGES.get(key);
-      if (!object) throw badRequest('Ein hochgeladenes Bild wurde nicht gefunden. Bitte lade es erneut hoch.');
-      images.push({ mediaType: object.httpMetadata?.contentType ?? 'image/jpeg', base64: toBase64(await object.arrayBuffer()) });
+      const image = await repos.images.get(key);
+      if (!image) throw badRequest('Ein hochgeladenes Bild wurde nicht gefunden. Bitte lade es erneut hoch.');
+      images.push({ mediaType: image.contentType, base64: image.base64 });
     }
     const catalog = await loadCatalog(createDb(c.env.DB));
     const extracted = await extractWithLlm(llm, { images, hint: input.sourceRef ?? undefined });
@@ -151,6 +149,8 @@ importRoutes.post('/import/photos', async (c) => {
       sourceRef: input.sourceRef,
     });
     await repos.importJobs.finish(jobId, { status: 'done', resultJson: JSON.stringify({ title: recipe.title }) });
+    // The screenshots only fed the extraction; they are not kept once it worked.
+    await repos.images.remove(input.imageKeys);
     return c.json<ImportDraftDto>({ jobId, draft: recipe, method: 'llm', warnings });
   } catch (error) {
     const userError = toUserError(error);

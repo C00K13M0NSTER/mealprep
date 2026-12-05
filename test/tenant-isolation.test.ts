@@ -2,8 +2,9 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { RecipeInput } from '../src/shared/schemas';
 import { createDb } from '../src/worker/db/client';
-import { tenantStore } from '../src/worker/db/global';
+import { imageStore, tenantStore } from '../src/worker/db/global';
 import { createRepos, type Repos } from '../src/worker/db/repos';
+import { imageBytes } from '../src/worker/db/repos/images';
 
 /**
  * CLAUDE.md §3 rule 4: for every repository a test "Tenant A sieht keine Daten von
@@ -204,5 +205,37 @@ describe('tenant isolation', () => {
     expect(await b.importJobs.recent(0)).toEqual([]);
     await b.importJobs.finish(id, { status: 'failed', error: 'hijacked' });
     expect(await a.importJobs.get(id)).toMatchObject({ status: 'running', error: null });
+  });
+
+  it('images', async () => {
+    const { a, b } = await twoTenants();
+    const key = `t/${a.tenantId}/recipes/photo.jpg`;
+    await a.images.put(key, 'recipes', 'image/jpeg', new Uint8Array([1, 2, 3]));
+    expect(await b.images.get(key)).toBeNull();
+    await b.images.remove(key);
+    const stored = await a.images.get(key);
+    expect(stored).toEqual({ contentType: 'image/jpeg', base64: 'AQID' });
+    expect([...imageBytes(stored!)]).toEqual([1, 2, 3]);
+  });
+
+  it('image housekeeping keeps photos in use and fresh uploads', async () => {
+    const { a } = await twoTenants();
+    const db = createDb(env.DB);
+    const inUse = `t/${a.tenantId}/recipes/in-use.jpg`;
+    const abandoned = `t/${a.tenantId}/recipes/abandoned.jpg`;
+    const screenshot = `t/${a.tenantId}/imports/screenshot.jpg`;
+    await a.images.put(inUse, 'recipes', 'image/jpeg', new Uint8Array([1]));
+    await a.images.put(abandoned, 'recipes', 'image/jpeg', new Uint8Array([2]));
+    await a.images.put(screenshot, 'imports', 'image/jpeg', new Uint8Array([3]));
+    await a.recipes.create({ ...recipeInput('Mit Foto'), imageKey: inUse });
+
+    await imageStore(db).purgeUnused(Date.now() - 60_000);
+    expect(await a.images.get(abandoned)).not.toBeNull();
+    expect(await a.images.get(screenshot)).not.toBeNull();
+
+    await imageStore(db).purgeUnused(Date.now() + 60_000);
+    expect(await a.images.get(inUse)).not.toBeNull();
+    expect(await a.images.get(abandoned)).toBeNull();
+    expect(await a.images.get(screenshot)).toBeNull();
   });
 });

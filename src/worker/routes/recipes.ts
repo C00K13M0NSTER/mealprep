@@ -4,6 +4,7 @@ import { recipeInputSchema, recipeListQuerySchema } from '../../shared/schemas';
 import type { RecipeCardDto } from '../../shared/types';
 import { newId } from '../crypto';
 import { createDb } from '../db/client';
+import { imageBytes, MAX_IMAGE_BYTES } from '../db/repos/images';
 import type { AppContext } from '../env';
 import { badRequest, HttpError, notFound, parseBody, parseWith } from '../middleware/errors';
 import { loadHousehold, loadRecipePool } from '../services/household';
@@ -12,7 +13,6 @@ import { adoptSuggestion, generateIntoPool, POOL_TARGET, refreshTasteProfile } f
 
 export const recipeRoutes = new Hono<AppContext>();
 
-const MAX_UPLOAD_BYTES = 8_000_000;
 const UPLOAD_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 recipeRoutes.get('/recipes', async (c) => {
@@ -70,7 +70,7 @@ recipeRoutes.put('/recipes/:id', async (c) => {
   if (!(await updateRecipe(c.var.repos, household, c.req.param('id'), input))) throw notFound('Das Rezept');
   // A replaced or removed photo is no longer needed.
   if (previous?.imageKey && previous.imageKey !== input.imageKey && ownsImageKey(c.var.tenantId, previous.imageKey)) {
-    await c.env.IMAGES.delete(previous.imageKey);
+    await c.var.repos.images.remove(previous.imageKey);
   }
   return c.json({ id: c.req.param('id') });
 });
@@ -79,7 +79,7 @@ recipeRoutes.delete('/recipes/:id', async (c) => {
   const recipe = await c.var.repos.recipes.get(c.req.param('id'));
   if (!recipe) throw notFound('Das Rezept');
   await c.var.repos.recipes.remove(recipe.id);
-  if (recipe.imageKey && ownsImageKey(c.var.tenantId, recipe.imageKey)) await c.env.IMAGES.delete(recipe.imageKey);
+  if (recipe.imageKey && ownsImageKey(c.var.tenantId, recipe.imageKey)) await c.var.repos.images.remove(recipe.imageKey);
   return c.json({ ok: true });
 });
 
@@ -109,7 +109,7 @@ recipeRoutes.post('/suggestions/generate', async (c) => {
   return c.json({ created: ids.length, usedFallback: result.usedFallback });
 });
 
-// ------------------------------------------------------------------ images (R2, private per household)
+// ------------------------------------------------------------------ images (D1, private per household)
 recipeRoutes.post('/uploads', async (c) => {
   const contentType = (c.req.header('content-type') ?? '').split(';')[0]?.trim() ?? '';
   const extension = UPLOAD_TYPES[contentType];
@@ -117,20 +117,20 @@ recipeRoutes.post('/uploads', async (c) => {
   const kind = c.req.query('kind') === 'import' ? 'imports' : 'recipes';
   const body = await c.req.arrayBuffer();
   if (!body.byteLength) throw badRequest('Die Datei ist leer.');
-  if (body.byteLength > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Das Bild ist zu groß (max. 8 MB).', 'too_large');
+  if (body.byteLength > MAX_IMAGE_BYTES) throw new HttpError(413, 'Das Bild ist zu groß (max. 1,4 MB).', 'too_large');
   const key = `t/${c.var.tenantId}/${kind}/${newId()}.${extension}`;
-  await c.env.IMAGES.put(key, body, { httpMetadata: { contentType } });
+  await c.var.repos.images.put(key, kind, contentType, body);
   return c.json({ key, url: `/api/images/${key}` }, 201);
 });
 
 recipeRoutes.get('/images/*', async (c) => {
   const key = decodeURIComponent(new URL(c.req.url).pathname.replace(/^\/api\/images\//, ''));
   if (!key.startsWith(`t/${c.var.tenantId}/`)) throw notFound('Das Bild');
-  const object = await c.env.IMAGES.get(key);
-  if (!object) throw notFound('Das Bild');
-  return new Response(object.body, {
+  const image = await c.var.repos.images.get(key);
+  if (!image) throw notFound('Das Bild');
+  return new Response(imageBytes(image), {
     headers: {
-      'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+      'Content-Type': image.contentType,
       'Cache-Control': 'private, max-age=604800, immutable',
       'X-Content-Type-Options': 'nosniff',
     },

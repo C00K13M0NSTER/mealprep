@@ -1,11 +1,11 @@
-import { eq, lt } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, notInArray, or } from 'drizzle-orm';
 import type { CatalogIngredient } from '../../shared/catalog';
 import type { BaseUnit, CategoryKey, IngredientRole, IngredientTag } from '../../shared/domain';
 import { buildCatalogIndex, type CatalogIndex } from '../../shared/ingredients';
 import { safeJsonParse } from '../../shared/json';
 import { newId } from '../crypto';
 import type { Db } from './client';
-import { authThrottle, ingredientsCatalog, tenants } from './schema';
+import { authThrottle, images, ingredientsCatalog, recipes, tenants } from './schema';
 
 /**
  * Global (not tenant-scoped) data access: the tenant registry, login throttling and the
@@ -49,6 +49,19 @@ export function throttleStore(db: Db) {
     },
     async purgeOlderThan(timestamp: number) {
       await db.delete(authThrottle).where(lt(authThrottle.updatedAt, timestamp));
+    },
+  };
+}
+
+/** Housekeeping across all households; image content itself is only reachable through the tenant repositories. */
+export function imageStore(db: Db) {
+  return {
+    /** Deletes import screenshots and photos no recipe refers to (abandoned forms), once they are old enough. */
+    async purgeUnused(olderThan: number) {
+      const inUse = db.select({ key: recipes.imageR2Key }).from(recipes).where(isNotNull(recipes.imageR2Key));
+      await db
+        .delete(images)
+        .where(and(lt(images.createdAt, olderThan), or(eq(images.kind, 'imports'), notInArray(images.key, inUse))));
     },
   };
 }

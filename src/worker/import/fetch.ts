@@ -1,7 +1,7 @@
+import { MAX_IMAGE_BYTES } from '../db/repos/images';
 import { HttpError } from '../middleware/errors';
 
 const MAX_HTML_BYTES = 2_500_000;
-const MAX_IMAGE_BYTES = 6_000_000;
 const TIMEOUT_MS = 12_000;
 
 /** Rejects URLs that do not point to a public web host (basic SSRF guard). */
@@ -24,7 +24,8 @@ export function assertPublicUrl(raw: string): URL {
   return url;
 }
 
-async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+/** Reads at most `maxBytes`; a longer body is cut off there, or dropped entirely when `rejectOversize` is set. */
+async function readLimited(response: Response, maxBytes: number, rejectOversize = false): Promise<Uint8Array<ArrayBuffer>> {
   const reader = response.body?.getReader();
   if (!reader) return new Uint8Array(0);
   const chunks: Uint8Array[] = [];
@@ -35,6 +36,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
+      if (rejectOversize) return new Uint8Array(0);
       break;
     }
     chunks.push(value);
@@ -76,14 +78,18 @@ export async function fetchPage(rawUrl: string): Promise<{ html: string; finalUr
   return { html: new TextDecoder('utf-8').decode(bytes), finalUrl: response.url || url.toString() };
 }
 
-/** Downloads the recipe photo so it can be stored privately for the household. */
+/**
+ * Downloads the recipe photo so it can be stored privately for the household.
+ * Null when there is no usable image, including one that is too large to store.
+ */
 export async function fetchImage(rawUrl: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; contentType: string } | null> {
   try {
     const url = assertPublicUrl(rawUrl);
     const response = await fetch(url.toString(), { signal: AbortSignal.timeout(TIMEOUT_MS) });
     const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
     if (!response.ok || !/^image\/(jpeg|png|webp|avif)$/.test(contentType)) return null;
-    const bytes = await readLimited(response, MAX_IMAGE_BYTES);
+    // A cut-off image would be broken, so an oversized one is skipped instead.
+    const bytes = await readLimited(response, MAX_IMAGE_BYTES, true);
     return bytes.byteLength ? { bytes, contentType } : null;
   } catch {
     return null;

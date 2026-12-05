@@ -1,5 +1,6 @@
 import type { Db } from '../client';
 import { membersRepo, settingsRepo } from './household';
+import { imagesRepo } from './images';
 import { bringRepo, feedbackRepo, importJobsRepo, overridesRepo, pantryRepo, pricesRepo, tasteRepo } from './misc';
 import { plansRepo, shoppingRepo } from './plans';
 import { recipesRepo } from './recipes';
@@ -24,6 +25,7 @@ export function createRepos(db: Db, tenantId: string) {
     shopping: shoppingRepo(db, tenantId),
     bring: bringRepo(db, tenantId),
     importJobs: importJobsRepo(db, tenantId),
+    images: imagesRepo(db, tenantId),
   };
 }
 

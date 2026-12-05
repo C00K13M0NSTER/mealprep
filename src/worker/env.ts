@@ -3,7 +3,6 @@ import type { Repos } from './db/repos';
 /** Bindings, vars and secrets available to the worker. */
 export interface AppEnv {
   DB: D1Database;
-  IMAGES: R2Bucket;
   ASSETS: Fetcher;
   LOGIN_LIMITER?: RateLimit;
   AI?: Ai;

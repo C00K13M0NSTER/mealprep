@@ -355,3 +355,17 @@ export const importJobs = sqliteTable(
   },
   (t) => [index('idx_import_jobs_tenant').on(t.tenantId, t.createdAt)],
 );
+
+export const images = sqliteTable(
+  'images',
+  {
+    tenantId: text('tenant_id').notNull(),
+    key: text('key').notNull(),
+    kind: text('kind').notNull(),
+    contentType: text('content_type').notNull(),
+    dataBase64: text('data_base64').notNull(),
+    size: integer('size').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] }), index('idx_images_cleanup').on(t.kind, t.createdAt)],
+);

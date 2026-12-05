@@ -3,7 +3,7 @@
 Wochenplanung, Rezeptsammlung und Einkaufsliste für unseren Haushalt – mit automatischem Abgleich nach Bring!.
 Die fachliche Spezifikation steht in [CLAUDE.md](./CLAUDE.md).
 
-Läuft auf Cloudflare Workers (Hono + D1 + R2), Frontend mit React, Vite und Tailwind.
+Läuft auf Cloudflare Workers (Hono + D1), Frontend mit React, Vite und Tailwind.
 
 ## Was die App kann
 
@@ -74,9 +74,10 @@ der Deploy-Weg lokal mit einem frischen Klon und leerer Datenbank.
    Zufallswert erzeugen: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
    `DATA_ENCRYPTION_KEY` verschlüsselt die Bring!-Zugangsdaten; wird er geändert, muss Bring! neu verbunden werden.
 
-2. **Ressourcen**: `wrangler.jsonc` nennt D1 (`mealprep`) und R2 (`mealprep-images`) ohne IDs; Wrangler legt sie
-   beim ersten Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die
-   Datenbank selbst an und trägt `database_id` in `wrangler.jsonc` ein. Einen KV-Namespace braucht die App nicht.
+2. **Ressourcen**: `wrangler.jsonc` nennt die D1-Datenbank `mealprep` ohne ID; Wrangler legt sie beim ersten
+   Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die Datenbank
+   selbst an und trägt `database_id` in `wrangler.jsonc` ein. KV und R2 braucht die App nicht: Rezeptfotos
+   liegen in D1 (Tabelle `images`), damit kein R2-Abo nötig ist.
 
 3. **Domain**: Die Subdomain ist noch offen (CLAUDE.md §13). Sobald sie feststeht, den auskommentierten
    `routes`-Eintrag in `wrangler.jsonc` aktivieren.
@@ -91,7 +92,7 @@ sonst wird doppelt ausgerollt:
 
 1. **Cloudflare-Git-Anbindung (Workers Builds)**: Cloudflare ruft `npx wrangler deploy` auf, und
    `wrangler.jsonc` baut die App dabei selbst (`npm run build`). Ein eigener Build-Befehl ist nicht nötig.
-   **Einmalige Voraussetzung:** Das von Cloudflare erzeugte Build-Token darf Workers, KV und R2 verwalten,
+   **Einmalige Voraussetzung:** Das von Cloudflare erzeugte Build-Token darf Workers verwalten,
    aber kein D1 – siehe „Wenn der Cloudflare-Build fehlschlägt".
 2. **GitHub Actions** (`.github/workflows/deploy.yml`): Lint → Typecheck → Tests → Build → D1-Migrationen →
    `wrangler deploy`. Der Deploy-Job braucht die Repository-Secrets `CLOUDFLARE_API_TOKEN` und
@@ -107,17 +108,18 @@ vergessen wurde.
 ### Wenn der Cloudflare-Build fehlschlägt
 
 Das Log steht im Cloudflare-Dashboard unter **Workers & Pages → mealprep → Deployments → Build**.
-Die beiden Ursachen, die beim ersten Deploy zu erwarten sind:
+Die Ursachen, die beim ersten Deploy aufgetreten sind:
 
 - **D1-Recht fehlt am Build-Token.** Das automatisch erzeugte Token („Workers Builds …") hat laut
   [Cloudflare-Doku](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#api-token) kein D1-Recht
   und kann die Datenbank `mealprep` deshalb weder anlegen noch finden. Abhilfe, eine von beiden:
   - Unter **Mein Profil → API-Token** das Token bearbeiten und **Account → D1 → Bearbeiten** ergänzen, dann den
-    Build im Dashboard erneut starten. Wrangler legt D1 und R2 dann selbst an.
+    Build im Dashboard erneut starten. Wrangler legt die Datenbank dann selbst an.
   - Oder die Datenbank von Hand anlegen (Dashboard oder `npx wrangler d1 create mealprep`) und ihre `database_id`
     in `wrangler.jsonc` beim Eintrag `d1_databases` ergänzen.
-- **R2 ist im Konto noch nicht aktiviert.** Dann lässt sich der Bucket `mealprep-images` nicht anlegen. R2 einmalig
-  im Dashboard aktivieren und den Build erneut starten.
+- **`Please enable R2 through the Cloudflare Dashboard [code: 10136]`.** Ein früherer Stand der Konfiguration
+  verlangte einen R2-Bucket für Rezeptfotos; R2 muss im Konto eigens gebucht werden. Die Fotos liegen jetzt in D1,
+  die R2-Bindung ist entfernt.
 - **`a namespace with this account ID and title already exists [code: 10014]`.** Ein früherer Stand der
   Konfiguration enthielt eine ungenutzte KV-Bindung; ein abgebrochener Deploy hat den Namespace `mealprep-cache`
   angelegt, den Wrangler beim nächsten Versuch nicht wiederfand. Die Bindung ist entfernt. Der übrig gebliebene

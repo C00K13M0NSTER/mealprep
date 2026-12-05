@@ -1,7 +1,7 @@
 import { addDays, todayIso, weekStartOf } from '../shared/dates';
 import { createDb } from './db/client';
 import { ensureMigrated } from './db/migrate';
-import { tenantStore, throttleStore } from './db/global';
+import { imageStore, tenantStore, throttleStore } from './db/global';
 import { createRepos } from './db/repos';
 import type { AppEnv } from './env';
 import { MAX_RETRIES, SYNC_DEBOUNCE_MS, syncPlanToBring } from './integrations/bring/sync';
@@ -70,6 +70,7 @@ export async function runWeeklyPreparation(env: AppEnv, today = todayIso()): Pro
     }
   }
   await throttleStore(db).purgeOlderThan(Date.now() - 7 * 86_400_000);
+  await imageStore(db).purgeUnused(Date.now() - 86_400_000);
   return outcomes;
 }
 
