@@ -79,7 +79,7 @@ export function LoginPage() {
 
         <div className="mb-4 min-h-12 text-center" aria-live="assertive">
           {login.isError ? (
-            <p className="bg-danger-soft text-danger inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold">
+            <p className="bg-danger-soft text-danger inline-flex items-center gap-2 rounded-3xl px-4 py-2 text-left font-semibold">
               <Icon name="alert" size={18} />
               {errorMessage(login.error)}
             </p>

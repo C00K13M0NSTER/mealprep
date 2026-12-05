@@ -27,7 +27,7 @@ describe('bundled migrations', () => {
     expect(MIGRATIONS.map((m) => m.name)).toEqual(env.TEST_MIGRATIONS.map((m) => m.name));
     // Wrangler's reader keeps SQL comments inside the statements, ours drops them.
     const normalize = (statements: string[]) =>
-      statements.map((s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').replace(/;$/, '').trim());
+      statements.map((s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim().replace(/;$/, '').trim());
     for (const [index, migration] of MIGRATIONS.entries()) {
       expect(normalize(splitStatements(migration.sql)), migration.name).toEqual(normalize(env.TEST_MIGRATIONS[index]!.queries));
     }

@@ -20,7 +20,7 @@ const BASE_HEADERS: Record<string, string> = {
   'X-BRING-COUNTRY': 'DE',
 };
 
-export type BringErrorKind = 'auth' | 'network' | 'api';
+export type BringErrorKind = 'auth' | 'network' | 'api' | 'config';
 
 export class BringError extends Error {
   constructor(

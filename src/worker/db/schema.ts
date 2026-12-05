@@ -21,6 +21,11 @@ export const authThrottle = sqliteTable('auth_throttle', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+export const appConfig = sqliteTable('app_config', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 export const ingredientsCatalog = sqliteTable('ingredients_catalog', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

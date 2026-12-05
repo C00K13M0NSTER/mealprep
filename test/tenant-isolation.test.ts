@@ -52,7 +52,7 @@ describe('tenant isolation', () => {
   });
 
   it('every business table has a NOT NULL tenant_id', async () => {
-    const globalTables = new Set(['tenants', 'auth_throttle', 'ingredients_catalog', 'd1_migrations']);
+    const globalTables = new Set(['tenants', 'auth_throttle', 'app_config', 'ingredients_catalog', 'd1_migrations']);
     const tables = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
     ).all<{ name: string }>();

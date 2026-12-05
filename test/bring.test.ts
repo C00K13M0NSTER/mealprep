@@ -89,7 +89,7 @@ describe('planSync (idempotent, never touches manual articles)', () => {
 
 describe('tenant secrets', () => {
   it('are encrypted with AES-GCM and bound to their tenant', async () => {
-    const key = env.DATA_ENCRYPTION_KEY;
+    const key = env.DATA_ENCRYPTION_KEY!;
     const a = await encryptSecret('geheimes-passwort', key, 'tenant-a');
     const b = await encryptSecret('geheimes-passwort', key, 'tenant-a');
     expect(a).not.toContain('geheimes');

@@ -50,7 +50,7 @@ authRoutes.post('/login', async (c) => {
 
   // Tenant hint from the host name ({slug}.<app host>), if such a tenant exists.
   const firstLabel = new URL(c.req.url).hostname.split('.')[0] ?? '';
-  await ensureBootstrap(c.env, db);
+  const bootstrap = await ensureBootstrap(c.env, db);
   const hinted = /^[a-z0-9-]{2,40}$/.test(firstLabel) ? await tenantStore(db).getBySlug(firstLabel) : null;
 
   const keys: ThrottleKey[] = [
@@ -65,17 +65,24 @@ authRoutes.post('/login', async (c) => {
 
   const tenant = await findTenantByPin(db, pin, hinted?.slug ?? null);
   if (!tenant) {
+    const setupProblem = bootstrap.state === 'invalid' ? `${bootstrap.problem}.` : null;
     // No household at all is a setup problem, not a wrong PIN – say so instead of counting a failed attempt.
     if (!(await tenantStore(db).list()).length) {
       throw new HttpError(
         503,
-        'Es ist noch kein Haushalt eingerichtet: TENANT_BOOTSTRAP fehlt oder hat nicht die erwartete Form ' +
-          '[{"slug":"familie","name":"Familie","pin":"123456"}] – slug aus Kleinbuchstaben, Ziffern und Bindestrich, PIN aus 4 bis 8 Ziffern.',
+        `Es ist noch kein Haushalt eingerichtet: ${setupProblem ?? 'Die Variable APP_PIN mit eurer PIN (4 bis 8 Ziffern) fehlt.'} ` +
+          'Zu setzen in Cloudflare beim Worker unter „Settings → Variables and Secrets".',
         'not_configured',
       );
     }
     await registerFailure(db, keys);
-    throw new HttpError(401, 'Diese PIN stimmt leider nicht.', 'invalid_pin');
+    throw new HttpError(
+      401,
+      setupProblem
+        ? `Diese PIN stimmt leider nicht. Hinweis zur Einrichtung: ${setupProblem} Bis das behoben ist, gilt die zuvor eingerichtete PIN.`
+        : 'Diese PIN stimmt leider nicht.',
+      'invalid_pin',
+    );
   }
   await clearFailures(db, [keys[0] as ThrottleKey, ...(hinted ? [keys[1] as ThrottleKey] : [])]);
   if (pinNeedsRehash(tenant.pinHash)) {

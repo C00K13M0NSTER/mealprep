@@ -23,4 +23,8 @@ export const MIGRATIONS: Migration[] = [
     name: "0004_prepared_week.sql",
     sql: "-- Week (its Monday) the weekly preparation last ran for a household. The cron prepares\n-- one household per run so that each run stays within the free plan's limits; this\n-- column tells the next run who is still waiting.\nALTER TABLE tenants ADD COLUMN prepared_week TEXT;\n",
   },
+  {
+    name: "0005_app_config.sql",
+    sql: "-- Values the app keeps for itself. Today: the session signing key that is generated on\n-- first use when no SESSION_SECRET is configured, so a PIN is all a new setup needs.\nCREATE TABLE app_config (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL\n);\n",
+  },
 ];

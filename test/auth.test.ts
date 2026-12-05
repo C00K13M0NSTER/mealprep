@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { hashPin, signToken, verifyPin, verifyToken } from '../src/worker/crypto';
 import { createDb } from '../src/worker/db/client';
 import { tenantStore, throttleStore } from '../src/worker/db/global';
-import { backoffDelayMs, ensureBootstrap, registerFailure, throttleWaitSec } from '../src/worker/services/auth';
+import type { AppEnv } from '../src/worker/env';
+import { backoffDelayMs, ensureBootstrap, parseBootstrap, registerFailure, throttleWaitSec } from '../src/worker/services/auth';
 import type { ApiErrorBody, SessionDto } from '../src/shared/types';
 import { ALPHA_PIN, BETA_PIN, client, freshIp, login, ORIGIN } from './http';
 
@@ -195,13 +196,12 @@ describe('changing the PIN', () => {
   });
 });
 
-describe('missing configuration', () => {
-  it('fails closed when the secrets are not set', async () => {
+describe('configuration', () => {
+  it('fails closed when a configured secret is too weak', async () => {
     const { app } = await import('../src/worker/index');
     for (const [broken, problem] of [
-      [{ ...env, SESSION_SECRET: undefined as unknown as string }, 'SESSION_SECRET fehlt'],
       [{ ...env, SESSION_SECRET: 'change-me' }, 'SESSION_SECRET ist zu kurz'],
-      [{ ...env, DATA_ENCRYPTION_KEY: '' }, 'DATA_ENCRYPTION_KEY fehlt'],
+      [{ ...env, DATA_ENCRYPTION_KEY: 'kurz' }, 'DATA_ENCRYPTION_KEY ist zu kurz'],
     ] as const) {
       const api = await app.request('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: ALPHA_PIN }) }, broken);
       expect(api.status).toBe(503);
@@ -215,6 +215,84 @@ describe('missing configuration', () => {
       expect((await app.request('/export/bring/x', {}, broken)).status).toBe(503);
       expect((await app.request('/health', {}, broken)).status).toBe(200);
     }
+  });
+});
+
+describe('setup with nothing but APP_PIN', () => {
+  // What a fresh Cloudflare setup looks like: one variable, no other secret.
+  const bare = (pin: unknown): AppEnv => ({
+    ...(env as unknown as AppEnv),
+    APP_PIN: pin as string,
+    HOUSEHOLD_SLUG: 'zuhause',
+    HOUSEHOLD_NAME: 'Familie Zuhause',
+    TENANT_BOOTSTRAP: undefined,
+    SESSION_SECRET: undefined as unknown as string,
+    DATA_ENCRYPTION_KEY: undefined,
+  });
+  const post = async (path: string, body: unknown, config: AppEnv, cookie = '') => {
+    const { app } = await import('../src/worker/index');
+    return app.request(
+      path,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN, 'CF-Connecting-IP': freshIp(), ...(cookie ? { Cookie: cookie } : {}) },
+        body: JSON.stringify(body),
+      },
+      config,
+    );
+  };
+
+  it('logs in, keeps the session and re-applies a changed PIN', async () => {
+    const { app } = await import('../src/worker/index');
+    const res = await post('/api/auth/login', { pin: '2468' }, bare('2468'));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as SessionDto).tenant).toMatchObject({ slug: 'zuhause', name: 'Familie Zuhause' });
+    const cookie = (res.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+
+    // The generated signing key is the same for the next request.
+    const session = await app.request('/api/auth/session', { headers: { Cookie: cookie } }, bare('2468'));
+    expect(session.status).toBe(200);
+    // A session of one setup is worthless under a configured secret.
+    expect((await app.request('/api/auth/session', { headers: { Cookie: cookie } }, env)).status).toBe(401);
+
+    // A PIN typed into a variable of type JSON arrives as a number; a new value replaces the old PIN.
+    expect((await post('/api/auth/login', { pin: '13579' }, bare(13579))).status).toBe(200);
+    expect((await post('/api/auth/login', { pin: '2468' }, bare(13579))).status).toBe(401);
+  });
+
+  it('asks for the encryption key only when Bring! is connected', async () => {
+    const login = await post('/api/auth/login', { pin: '2468' }, bare('2468'));
+    const cookie = (login.headers.get('Set-Cookie') ?? '').split(';')[0] ?? '';
+    const connect = await post('/api/bring/connect', { email: 'familie@example.com', password: 'egal-4711' }, bare('2468'), cookie);
+    expect(connect.status).toBe(503);
+    const body = (await connect.json()) as ApiErrorBody;
+    expect(body.code).toBe('bring_config');
+    expect(body.error).toContain('DATA_ENCRYPTION_KEY');
+  });
+
+  it('names a missing or unusable APP_PIN', async () => {
+    await env.DB.prepare('DELETE FROM tenants').run();
+    const missing = await post('/api/auth/login', { pin: '2468' }, bare(undefined));
+    expect(missing.status).toBe(503);
+    expect(((await missing.json()) as ApiErrorBody).error).toContain('APP_PIN');
+    const unusable = await post('/api/auth/login', { pin: '2468' }, bare('24a8'));
+    expect(unusable.status).toBe(503);
+    const body = (await unusable.json()) as ApiErrorBody;
+    expect(body.error).toContain('APP_PIN muss aus 4 bis 8 Ziffern bestehen');
+    expect(body.error).not.toContain('24a8');
+  });
+
+  it('decides for its household when TENANT_BOOTSTRAP names the same one', async () => {
+    const db = createDb(env.DB);
+    const both = { ...bare('1357'), TENANT_BOOTSTRAP: '[{"slug":"zuhause","name":"Alt","pin":"9999"},{"slug":"nachbarn","name":"Nachbarn","pin":"8642"}]' };
+    expect(await ensureBootstrap({ ...both, SESSION_SECRET: env.SESSION_SECRET }, db)).toEqual({ state: 'ok' });
+    const main = (await tenantStore(db).getBySlug('zuhause'))!;
+    expect(await verifyPin('1357', main.pinHash, main.pinSalt)).toBe(true);
+    const hashBefore = main.pinHash;
+    // Stable: a second run does not flip between the two PINs.
+    await ensureBootstrap({ ...both, SESSION_SECRET: env.SESSION_SECRET }, db);
+    expect((await tenantStore(db).getBySlug('zuhause'))!.pinHash).toBe(hashBefore);
+    expect(await tenantStore(db).getBySlug('nachbarn')).not.toBeNull();
   });
 });
 
@@ -235,8 +313,9 @@ describe('bootstrap', () => {
     expect((await loginRequest(BETA_PIN, freshIp())).status).toBe(200);
   });
 
-  it('ignores a malformed secret without crashing or logging its content', async () => {
-    await expect(ensureBootstrap({ ...env, TENANT_BOOTSTRAP: '{not json' }, createDb(env.DB))).resolves.toBeUndefined();
+  it('reports a malformed secret without crashing or repeating its content', async () => {
+    const status = await ensureBootstrap({ ...env, TENANT_BOOTSTRAP: '{not json 918273' }, createDb(env.DB));
+    expect(status).toEqual({ state: 'invalid', problem: 'TENANT_BOOTSTRAP ist ungültig – der Wert ist kein gültiges JSON' });
   });
 
   it('accepts a dashboard variable of type JSON, which arrives already parsed', async () => {
@@ -245,6 +324,58 @@ describe('bootstrap', () => {
     await ensureBootstrap({ ...env, TENANT_BOOTSTRAP: parsed }, db);
     const gamma = (await tenantStore(db).getBySlug('gamma'))!;
     expect(await verifyPin('864209', gamma.pinHash, gamma.pinSalt)).toBe(true);
+  });
+
+  it('reads the secret the way it gets pasted into the dashboard', () => {
+    const expected = { entries: [{ slug: 'dahlmann', name: 'Familie Dahlmann', pin: '482915' }] };
+    for (const pasted of [
+      '[{"slug":"dahlmann","name":"Familie Dahlmann","pin":"482915"}]',
+      ' {"slug":"dahlmann","name":"Familie Dahlmann","pin":"482915"}\n', // one household without brackets
+      '[{"slug":"Dahlmann","name":"Familie Dahlmann","pin":482915}]', // capital letter, PIN without quotes
+      `'[{"slug":"dahlmann","name":"Familie Dahlmann","pin":"482915"}]'`, // quotes of a shell example
+      '[{“slug”:“dahlmann”,“name”:“Familie Dahlmann”,“pin”:“482915”}]', // typographic quotes
+    ]) {
+      expect(parseBootstrap(pasted), pasted).toEqual(expected);
+    }
+    // Typographic quotes inside a name stay as they are.
+    expect(parseBootstrap('[{"slug":"a-b","name":"Familie „Dahlmann“","pin":"4829"}]')).toEqual({
+      entries: [{ slug: 'a-b', name: 'Familie „Dahlmann“', pin: '4829' }],
+    });
+  });
+
+  it('names what is wrong with the secret, never a value from it', () => {
+    const problem = (raw: string) => (parseBootstrap(raw) as { problem: string }).problem;
+    expect(problem('[{"slug":"dahlmann","name":"Familie Dahlmann","pin":"######"}]')).toContain('„pin" muss aus 4 bis 8 Ziffern bestehen');
+    expect(problem('[{"slug":"dahlmann","name":"Familie Dahlmann","pin":"123"}]')).toContain('1. Haushalt');
+    expect(problem('[{"slug":"dahlmann","name":"A","pin":"1234"},{"slug":"fam müller","name":"B","pin":"5678"}]')).toMatch(/2\. Haushalt.*„slug"/);
+    expect(problem('[{"slug":"dahlmann","pin":"1234"}]')).toContain('„name"');
+    expect(problem('[]')).toContain('mindestens ein Haushalt');
+    expect(problem('"dahlmann"')).toContain('mindestens ein Haushalt');
+    for (const raw of ['[{"slug":"geheim-slug","name":"Geheimname","pin":"98x76"}]', 'geheim 987654']) {
+      expect(problem(raw)).not.toMatch(/geheim|98x76|987654/i);
+    }
+  });
+
+  it('tells a wrong PIN apart from a secret that is currently unusable', async () => {
+    const { app } = await import('../src/worker/index');
+    await loginRequest(ALPHA_PIN, freshIp());
+    const broken = { ...env, TENANT_BOOTSTRAP: '[{"slug":"alpha","name":"Haushalt Alpha","pin":"12"}]' };
+    const attempt = (pin: string) =>
+      app.request(
+        '/api/auth/login',
+        { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': freshIp() }, body: JSON.stringify({ pin }) },
+        broken,
+      );
+    const wrong = await attempt('999999');
+    expect(wrong.status).toBe(401);
+    const body = (await wrong.json()) as ApiErrorBody;
+    expect(body.code).toBe('invalid_pin');
+    expect(body.error).toContain('TENANT_BOOTSTRAP ist ungültig');
+    expect(body.error).toContain('zuvor eingerichtete PIN');
+    // The household that was set up before still gets in.
+    expect((await attempt(ALPHA_PIN)).status).toBe(200);
+    // With a usable secret a wrong PIN is just a wrong PIN.
+    expect(((await (await loginRequest('999999', freshIp())).json()) as ApiErrorBody).error).toBe('Diese PIN stimmt leider nicht.');
   });
 
   it('says that no household is set up instead of rejecting the PIN', async () => {

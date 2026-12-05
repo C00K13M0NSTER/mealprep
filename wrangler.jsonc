@@ -45,6 +45,9 @@
 
   "vars": {
     "APP_NAME": "Mealprep",
+    // The household that the secret APP_PIN belongs to.
+    "HOUSEHOLD_NAME": "Familie Dahlmann",
+    "HOUSEHOLD_SLUG": "dahlmann",
     // auto = Anthropic if ANTHROPIC_API_KEY is set, else Workers AI, else built-in generator
     "LLM_PROVIDER": "auto",
     "ANTHROPIC_MODEL": "claude-sonnet-4-5",
@@ -53,7 +56,4 @@
   },
 
   "observability": { "enabled": true }
-
-  // Custom domain: final subdomain is still an open decision (CLAUDE.md §13.1).
-  // "routes": [{ "pattern": "mealprep.dahlmann.family", "custom_domain": true }]
 }

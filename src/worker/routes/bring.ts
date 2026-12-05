@@ -4,7 +4,7 @@ import { encryptSecret, signToken } from '../crypto';
 import { createDb } from '../db/client';
 import type { AppContext } from '../env';
 import { BringClient, BringError } from '../integrations/bring/client';
-import { syncPlanToBring, withAuth } from '../integrations/bring/sync';
+import { dataKey, syncPlanToBring, withAuth } from '../integrations/bring/sync';
 import { badRequest, HttpError, parseBody } from '../middleware/errors';
 import { loadHousehold } from '../services/household';
 import { assertWeekStart } from '../services/plans';
@@ -24,7 +24,8 @@ export interface ExportToken {
 const toHttpError = (error: unknown): HttpError => {
   if (error instanceof HttpError) return error;
   if (error instanceof BringError) {
-    return new HttpError(error.kind === 'auth' ? 400 : 502, error.message, `bring_${error.kind}`);
+    const status = error.kind === 'auth' ? 400 : error.kind === 'config' ? 503 : 502;
+    return new HttpError(status, error.message, `bring_${error.kind}`);
   }
   throw error;
 };
@@ -37,8 +38,9 @@ bringRoutes.post('/bring/connect', async (c) => {
   const repos = c.var.repos;
   const client = new BringClient();
   try {
+    // Checked before Bring! is contacted: without the key the credentials could not be stored.
+    const key = dataKey(c.env);
     const auth = await client.login(email, password);
-    const key = c.env.DATA_ENCRYPTION_KEY;
     await repos.bring.connect({
       emailEnc: await encryptSecret(email, key, repos.tenantId),
       passwordEnc: await encryptSecret(password, key, repos.tenantId),

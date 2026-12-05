@@ -8,7 +8,7 @@ import { decryptSecret } from '../crypto';
 import { createDb } from '../db/client';
 import type { Repos } from '../db/repos';
 import type { AppContext, AppEnv } from '../env';
-import { markPending } from '../integrations/bring/sync';
+import { dataKey, markPending } from '../integrations/bring/sync';
 import { badRequest, notFound, parseBody } from '../middleware/errors';
 import { loadHousehold, loadRecipePool } from '../services/household';
 import { assertWeekStart } from '../services/plans';
@@ -17,7 +17,7 @@ import { bringStatus, MANUAL_SOURCE, regenerateShoppingList, toShoppingListDto }
 export const shoppingRoutes = new Hono<AppContext>();
 
 export const bringStatusFor = (env: AppEnv, repos: Repos) =>
-  bringStatus(repos, (enc) => decryptSecret(enc, env.DATA_ENCRYPTION_KEY, repos.tenantId));
+  bringStatus(repos, async (enc) => decryptSecret(enc, dataKey(env), repos.tenantId));
 
 async function listDto(env: AppEnv, repos: Repos, weekStart: string): Promise<ShoppingListDto | null> {
   assertWeekStart(weekStart);

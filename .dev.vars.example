@@ -1,15 +1,21 @@
 # Copy to .dev.vars for local development. Never commit .dev.vars.
-# Production values are set with `npx wrangler secret put <NAME>`.
+# In production these are set in Cloudflare: Worker → Settings → Variables and Secrets.
 
-# One entry per household. The PIN is only ever stored as a PBKDF2 hash.
-TENANT_BOOTSTRAP=[{"slug":"demo","name":"Demo-Haushalt","pin":"CHANGE-ME-6-DIGITS"}]
+# The household's PIN: 4 to 8 digits. The only value that is required.
+# The PIN is only ever stored as a PBKDF2 hash.
+APP_PIN=CHANGE-ME-6-DIGITS
 
-# Random strings with at least 16 characters, e.g.
+# Optional: further households, one entry each.
+# `npm run seed:local` uses this for its demo household and writes a .dev.vars for you.
+# TENANT_BOOTSTRAP=[{"slug":"demo","name":"Demo-Haushalt","pin":"CHANGE-ME-6-DIGITS"}]
+
+# Optional. Random strings with at least 16 characters, e.g.
 #   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-# The app refuses to start serving (HTTP 503) while these are missing or too short.
-# `npm run seed:local` creates a .dev.vars with proper random values for you.
-SESSION_SECRET=change-me
-DATA_ENCRYPTION_KEY=change-me
+# Without SESSION_SECRET the app generates a signing key and keeps it in the database.
+# DATA_ENCRYPTION_KEY is only needed to connect Bring!.
+# A value that is set but shorter than 16 characters is refused with HTTP 503.
+# SESSION_SECRET=
+# DATA_ENCRYPTION_KEY=
 
 # Optional. Without a key the app uses Workers AI (if reachable) or the built-in generator.
 # ANTHROPIC_API_KEY=

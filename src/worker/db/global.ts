@@ -3,9 +3,31 @@ import type { CatalogIngredient } from '../../shared/catalog';
 import type { BaseUnit, CategoryKey, IngredientRole, IngredientTag } from '../../shared/domain';
 import { buildCatalogIndex, type CatalogIndex } from '../../shared/ingredients';
 import { safeJsonParse } from '../../shared/json';
-import { newId } from '../crypto';
+import { newId, randomToken } from '../crypto';
 import type { Db } from './client';
-import { authThrottle, bringConnections, images, ingredientsCatalog, recipes, tenants } from './schema';
+import { appConfig, authThrottle, bringConnections, images, ingredientsCatalog, recipes, tenants } from './schema';
+
+let sessionSecret: string | null = null;
+
+/**
+ * Signing key for sessions when no SESSION_SECRET is configured: random, created on first
+ * use and kept in the database, so setting a PIN is enough to run the app. Whoever can
+ * read the database could forge a session with it – but can read all data anyway.
+ * Setting SESSION_SECRET keeps the key out of the database.
+ */
+export async function generatedSessionSecret(db: Db): Promise<string> {
+  if (sessionSecret) return sessionSecret;
+  const stored = () => db.select().from(appConfig).where(eq(appConfig.key, 'session_secret')).limit(1);
+  let row = (await stored())[0];
+  if (!row) {
+    // Two first requests at once: only one insert wins, both read the same value back.
+    await db.insert(appConfig).values({ key: 'session_secret', value: randomToken(32) }).onConflictDoNothing();
+    row = (await stored())[0];
+  }
+  if (!row) throw new Error('session secret could not be stored');
+  sessionSecret = row.value;
+  return sessionSecret;
+}
 
 /**
  * Global (not tenant-scoped) data access: the tenant registry, login throttling and the

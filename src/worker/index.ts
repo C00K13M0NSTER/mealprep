@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { handleScheduled } from './cron';
+import { createDb } from './db/client';
+import { generatedSessionSecret } from './db/global';
 import { ensureMigrated } from './db/migrate';
 import type { AppContext, AppEnv } from './env';
 import { handleError, HttpError } from './middleware/errors';
@@ -29,18 +31,21 @@ app.use('*', async (c, next) => {
 app.get('/health', (c) => c.json({ ok: true }));
 
 /**
- * Fail closed: without proper secrets sessions and tenant data could not be protected,
- * so nothing but /health is served until they are set (`wrangler secret put …`).
+ * Fail closed on weak secrets: SESSION_SECRET and DATA_ENCRYPTION_KEY are optional, but a
+ * configured value that is too short would give a false sense of protection, so nothing
+ * but /health is served until it is fixed or removed.
  */
 const MIN_SECRET_LENGTH = 16;
-const REQUIRED_SECRETS = ['SESSION_SECRET', 'DATA_ENCRYPTION_KEY'] as const;
+const OPTIONAL_SECRETS = ['SESSION_SECRET', 'DATA_ENCRYPTION_KEY'] as const;
 
-/** What is wrong with the required secrets – names only, never a value. */
+/** What is wrong with the configured secrets – names only, never a value. */
 function secretProblems(env: AppEnv): string[] {
-  return REQUIRED_SECRETS.flatMap((name) => {
+  return OPTIONAL_SECRETS.flatMap((name) => {
     const value: unknown = env[name];
-    if (typeof value !== 'string' || !value) return [`${name} fehlt`];
-    return value.length < MIN_SECRET_LENGTH ? [`${name} ist zu kurz (mindestens ${MIN_SECRET_LENGTH} Zeichen)`] : [];
+    if (value === undefined || value === null || value === '') return [];
+    return typeof value !== 'string' || value.length < MIN_SECRET_LENGTH
+      ? [`${name} ist zu kurz (mindestens ${MIN_SECRET_LENGTH} Zeichen)`]
+      : [];
   });
 }
 
@@ -50,17 +55,17 @@ app.use('*', async (c, next) => {
 
   const problems = secretProblems(c.env);
   if (problems.length) {
-    console.error(JSON.stringify({ level: 'error', message: 'required secrets missing or too short', problems }));
+    console.error(JSON.stringify({ level: 'error', message: 'configured secrets are too short', problems }));
     return unavailable(
       `Die App ist noch nicht fertig eingerichtet: ${problems.join(', ')}. ` +
-        'Die Werte gehören im Cloudflare-Dashboard zum Worker unter „Settings → Variables and Secrets" – ' +
-        'nicht in die Build-Variablen. Details stehen in der README.',
+        'Den Wert im Cloudflare-Dashboard beim Worker unter „Settings → Variables and Secrets" verlängern oder die Variable löschen.',
       'not_configured',
     );
   }
   // Bring the database schema up to date before anything touches it (no-op once applied).
   try {
     await ensureMigrated(c.env.DB);
+    if (!c.env.SESSION_SECRET) c.env = { ...c.env, SESSION_SECRET: await generatedSessionSecret(createDb(c.env.DB)) };
   } catch (error) {
     console.error(JSON.stringify({ level: 'error', message: 'database migration failed', detail: error instanceof Error ? error.message.slice(0, 300) : 'unknown' }));
     return unavailable('Die Datenbank konnte nicht vorbereitet werden. Bitte versuche es gleich noch einmal.', 'database_unavailable');
