@@ -127,10 +127,12 @@ function fakeBring(initial: BringItem[] = [], options: { password?: string } = {
     if (path === 'bringlists/list-1' && method === 'GET') {
       return Response.json({ uuid: 'list-1', purchase: [...list].map(([name, specification]) => ({ name, specification })), recently: [] });
     }
-    if (path === 'bringlists/list-1' && method === 'PUT') {
-      const body = new URLSearchParams(String(init?.body));
-      if (body.get('purchase')) list.set(body.get('purchase')!, body.get('specification') ?? '');
-      if (body.get('remove')) list.delete(body.get('remove')!);
+    if (path === 'bringlists/list-1/items' && method === 'PUT') {
+      const body = JSON.parse(String(init?.body)) as { changes: { itemId: string; spec: string; operation: string }[] };
+      for (const change of body.changes) {
+        if (change.operation === 'TO_PURCHASE') list.set(change.itemId, change.spec);
+        if (change.operation === 'REMOVE') list.delete(change.itemId);
+      }
       return new Response(null, { status: 204 });
     }
     return new Response('not found', { status: 404 });
@@ -222,6 +224,17 @@ describe('syncPlanToBring', () => {
     expect((await repos.bring.recentLog())[0]?.status).toBe('error');
   });
 
+  it('sends a whole week in a few requests, not one per article', async () => {
+    // Cloudflare's free plan allows 50 subrequests per invocation.
+    const repos = await connectedRepos('bring-f');
+    const bring = fakeBring();
+    const many = Array.from({ length: 70 }, (_, i) => [`artikel-${i}`, `Artikel ${i}`, 100 + i, 'g'] as [string, string, number, string]);
+    const result = await syncPlanToBring(env, repos, 'plan-1', shopping(many), new Map(many.map(([id, name]) => [id, name])), bring.client);
+    expect(result).toMatchObject({ ok: true, added: 70 });
+    expect(bring.list.size).toBe(70);
+    expect(bring.calls.length).toBeLessThanOrEqual(5);
+  });
+
   it('reports a missing connection or list instead of throwing', async () => {
     const db = createDb(env.DB);
     const tenant = await tenantStore(db).create({ slug: 'bring-e', name: 'e', pinHash: 'x', pinSalt: 'y', bootstrapFingerprint: null });
@@ -231,7 +244,7 @@ describe('syncPlanToBring', () => {
 });
 
 describe('BringClient', () => {
-  it('sends the reference headers and form-encoded bodies', async () => {
+  it('sends the reference headers, a form-encoded login and JSON list changes', async () => {
     const seen: { url: string; headers: Headers; body: string }[] = [];
     const client = new BringClient((async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push({ url: String(input), headers: new Headers(init?.headers), body: String(init?.body ?? '') });
@@ -240,17 +253,26 @@ describe('BringClient', () => {
         : new Response(null, { status: 204 });
     }) as typeof fetch);
     const auth = await client.login('a@b.de', 'geheim & sicher');
-    await client.saveItem(auth, 'list', 'Crème fraîche', '200 g');
+    await client.applyChanges(auth, 'list', [
+      { name: 'Crème fraîche', specification: '200 g', operation: 'TO_PURCHASE' },
+      { name: 'Reis', specification: '', operation: 'REMOVE' },
+    ]);
 
     expect(seen[0]?.url).toBe('https://api.getbring.com/rest/v2/bringauth');
     expect(seen[0]?.headers.get('X-BRING-API-KEY')).toBeTruthy();
     expect(seen[0]?.headers.get('X-BRING-CLIENT')).toBe('webApp');
-    expect(seen[1]?.url).toBe('https://api.getbring.com/rest/v2/bringlists/list');
+    expect(new URLSearchParams(seen[0]?.body).get('password')).toBe('geheim & sicher');
+    expect(seen[1]?.url).toBe('https://api.getbring.com/rest/v2/bringlists/list/items');
     expect(seen[1]?.headers.get('Authorization')).toBe('Bearer t');
     expect(seen[1]?.headers.get('X-BRING-USER-UUID')).toBe('u');
-    const body = new URLSearchParams(seen[1]?.body);
-    expect(body.get('purchase')).toBe('Crème fraîche');
-    expect(body.get('specification')).toBe('200 g');
+    expect(seen[1]?.headers.get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(seen[1]?.body ?? '{}')).toEqual({
+      changes: [
+        { accuracy: '0.0', altitude: '0.0', latitude: '0.0', longitude: '0.0', itemId: 'Crème fraîche', spec: '200 g', uuid: null, operation: 'TO_PURCHASE' },
+        { accuracy: '0.0', altitude: '0.0', latitude: '0.0', longitude: '0.0', itemId: 'Reis', spec: '', uuid: null, operation: 'REMOVE' },
+      ],
+      sender: '',
+    });
   });
 
   it('turns failures into typed errors without leaking details', async () => {

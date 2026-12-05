@@ -99,8 +99,11 @@ export async function syncPlanToBring(
         ours.map((o) => ({ name: o.bringName, specification: o.specification })),
         toBringItems(items, bringNames),
       );
-      for (const item of plan.save) await client.saveItem(auth, listUuid, item.name, item.specification);
-      for (const name of plan.remove) await client.removeItem(auth, listUuid, name);
+      // One request for everything: a call per article would exceed the free plan's 50 subrequests.
+      await client.applyChanges(auth, listUuid, [
+        ...plan.remove.map((name) => ({ name, specification: '', operation: 'REMOVE' as const })),
+        ...plan.save.map((item) => ({ ...item, operation: 'TO_PURCHASE' as const })),
+      ]);
       await repos.bring.replaceSyncItems(
         planId,
         plan.owned.map((o) => ({ bringName: o.name, specification: o.specification })),

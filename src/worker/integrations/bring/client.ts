@@ -4,7 +4,7 @@
  * Bring! has no official public list API. Endpoints, headers and the API key are taken
  * 1:1 from the open-source reference implementations (CLAUDE.md §8.2) – nothing is guessed:
  *   - node-bring-api  https://github.com/foxriver76/node-bring-api  (src/bring.ts)
- *   - bring-api (Home Assistant)  https://github.com/miaucl/bring-api  (token refresh, expires_in)
+ *   - bring-api (Home Assistant)  https://github.com/miaucl/bring-api  (token refresh, expires_in, batch update)
  * If Bring! changes the API, only this file needs to change; callers get a `BringError`
  * and the app falls back to the official recipe import (§8.3).
  */
@@ -49,6 +49,14 @@ export interface BringItem {
   name: string;
   specification: string;
 }
+
+/** One change to a list: put an article on it (or update its amount), or take it off. */
+export interface BringChange extends BringItem {
+  operation: 'TO_PURCHASE' | 'REMOVE';
+}
+
+/** Changes per request. A whole week fits into one or two requests, far below the 50 subrequests of Cloudflare's free plan. */
+const CHANGES_PER_REQUEST = 50;
 
 type Fetcher = typeof fetch;
 
@@ -142,25 +150,34 @@ export class BringClient {
     return (data.purchase ?? []).map((i) => ({ name: i.name, specification: i.specification ?? '' }));
   }
 
-  private async putList(auth: BringAuth, listUuid: string, fields: Record<string, string>): Promise<void> {
-    await this.request(
-      `bringlists/${listUuid}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-        body: new URLSearchParams({ purchase: '', recently: '', specification: '', remove: '', sender: 'null', ...fields }).toString(),
-      },
-      auth,
-    );
-  }
-
-  /** PUT bringlists/{listUuid} with purchase=<name>&specification=<amount> */
-  saveItem(auth: BringAuth, listUuid: string, name: string, specification: string): Promise<void> {
-    return this.putList(auth, listUuid, { purchase: name, specification });
-  }
-
-  /** PUT bringlists/{listUuid} with remove=<name> */
-  removeItem(auth: BringAuth, listUuid: string, name: string): Promise<void> {
-    return this.putList(auth, listUuid, { remove: name });
+  /**
+   * PUT bringlists/{listUuid}/items with a JSON list of changes – `batch_update_list` of
+   * bring-api (Home Assistant), including the fixed position fields it sends. Without an
+   * item uuid Bring! addresses the article by name, like the single-item endpoint does.
+   */
+  async applyChanges(auth: BringAuth, listUuid: string, changes: readonly BringChange[]): Promise<void> {
+    for (let i = 0; i < changes.length; i += CHANGES_PER_REQUEST) {
+      await this.request(
+        `bringlists/${listUuid}/items`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            changes: changes.slice(i, i + CHANGES_PER_REQUEST).map((change) => ({
+              accuracy: '0.0',
+              altitude: '0.0',
+              latitude: '0.0',
+              longitude: '0.0',
+              itemId: change.name,
+              spec: change.specification,
+              uuid: null,
+              operation: change.operation,
+            })),
+            sender: '',
+          }),
+        },
+        auth,
+      );
+    }
   }
 }
