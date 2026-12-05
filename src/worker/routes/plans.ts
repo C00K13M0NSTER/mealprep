@@ -49,9 +49,8 @@ planRoutes.post('/plans/:weekStart/confirm', async (c) => {
   const conn = await repos.bring.get();
   if (conn?.autoSync && conn.listUuid) {
     const household = await loadHousehold(db, repos);
-    const list = await repos.shopping.getList(plan.id);
-    const items = list ? await repos.shopping.items(list.id) : [];
-    const result = await syncPlanToBring(c.env, repos, plan.id, items, household.bringNames);
+    const list = await repos.shopping.listWithItems(plan.id);
+    const result = await syncPlanToBring(c.env, repos, plan.id, list?.items ?? [], household.bringNames);
     bring = { ok: result.ok, message: result.message };
   }
   return c.json({ plan, bring });

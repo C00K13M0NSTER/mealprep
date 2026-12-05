@@ -2,7 +2,7 @@ import { and, desc, eq, gt, isNotNull, lt } from 'drizzle-orm';
 import { safeJsonParse } from '../../../shared/json';
 import { tasteProfileSchema, type TasteProfile } from '../../../shared/schemas';
 import { newId } from '../../crypto';
-import { chunkRows, runBatch, type BatchItem, type Db } from '../client';
+import { chunkRows, defineRead, readOne, runBatch, type BatchItem, type Db, type Read } from '../client';
 import {
   bringConnections,
   bringSyncItems,
@@ -23,19 +23,55 @@ export interface RecipeFeedbackSignals {
   swappedAwayCount: number;
 }
 
+export interface FeedbackInput {
+  planEntryId: string | null;
+  recipeId: string | null;
+  action: 'swapped' | 'removed' | 'locked' | 'cooked';
+  reason?: string | null;
+}
+
 export function feedbackRepo(db: Db, tenantId: string) {
+  /** Aggregated signals per recipe: average rating, cook count, how often it was swapped away. */
+  const signalsRead = (): Read<Map<string, RecipeFeedbackSignals>> =>
+    defineRead(
+      [
+        db.select().from(recipeRatings).where(eq(recipeRatings.tenantId, tenantId)),
+        db
+          .select()
+          .from(planFeedback)
+          .where(and(eq(planFeedback.tenantId, tenantId), eq(planFeedback.action, 'swapped'), isNotNull(planFeedback.recipeId))),
+      ],
+      ([ratings, feedback]) => {
+        const map = new Map<string, RecipeFeedbackSignals & { ratingSum: number; ratingCount: number }>();
+        const entry = (id: string) => {
+          let e = map.get(id);
+          if (!e) {
+            e = { rating: null, cookedCount: 0, swappedAwayCount: 0, ratingSum: 0, ratingCount: 0 };
+            map.set(id, e);
+          }
+          return e;
+        };
+        for (const r of ratings) {
+          const e = entry(r.recipeId);
+          e.cookedCount++;
+          if (r.rating !== 0) {
+            e.ratingSum += r.rating;
+            e.ratingCount++;
+            e.rating = e.ratingSum / e.ratingCount;
+          }
+        }
+        for (const f of feedback) if (f.recipeId) entry(f.recipeId).swappedAwayCount++;
+        return map;
+      },
+    );
+
   return {
     /** `rating` 1 / -1, or 0 for "cooked without rating". */
     async addRating(recipeId: string, memberId: string | null, rating: number): Promise<void> {
       await db.insert(recipeRatings).values({ id: newId(), tenantId, recipeId, memberId, rating, cookedAt: Date.now() });
     },
 
-    async addFeedback(input: {
-      planEntryId: string | null;
-      recipeId: string | null;
-      action: 'swapped' | 'removed' | 'locked' | 'cooked';
-      reason?: string | null;
-    }): Promise<void> {
+    async addFeedback(input: FeedbackInput): Promise<void> {
       await db.insert(planFeedback).values({
         id: newId(),
         tenantId,
@@ -47,34 +83,8 @@ export function feedbackRepo(db: Db, tenantId: string) {
       });
     },
 
-    /** Aggregated signals per recipe: average rating, cook count, how often it was swapped away. */
-    async signals(): Promise<Map<string, RecipeFeedbackSignals>> {
-      const map = new Map<string, RecipeFeedbackSignals & { ratingSum: number; ratingCount: number }>();
-      const entry = (id: string) => {
-        let e = map.get(id);
-        if (!e) {
-          e = { rating: null, cookedCount: 0, swappedAwayCount: 0, ratingSum: 0, ratingCount: 0 };
-          map.set(id, e);
-        }
-        return e;
-      };
-      const ratings = await db.select().from(recipeRatings).where(eq(recipeRatings.tenantId, tenantId));
-      for (const r of ratings) {
-        const e = entry(r.recipeId);
-        e.cookedCount++;
-        if (r.rating !== 0) {
-          e.ratingSum += r.rating;
-          e.ratingCount++;
-          e.rating = e.ratingSum / e.ratingCount;
-        }
-      }
-      const feedback = await db
-        .select()
-        .from(planFeedback)
-        .where(and(eq(planFeedback.tenantId, tenantId), eq(planFeedback.action, 'swapped'), isNotNull(planFeedback.recipeId)));
-      for (const f of feedback) if (f.recipeId) entry(f.recipeId).swappedAwayCount++;
-      return map;
-    },
+    signalsRead,
+    signals: (): Promise<Map<string, RecipeFeedbackSignals>> => readOne(db, signalsRead()),
 
     async listFeedback(limit = 50) {
       return db.select().from(planFeedback).where(eq(planFeedback.tenantId, tenantId)).orderBy(desc(planFeedback.at)).limit(limit);
@@ -83,17 +93,26 @@ export function feedbackRepo(db: Db, tenantId: string) {
 }
 
 // ------------------------------------------------------------------ taste profile
+export interface StoredTaste {
+  profile: TasteProfile;
+  freeTextLikes: string;
+  updatedAt: number;
+}
+
 export function tasteRepo(db: Db, tenantId: string) {
-  return {
-    async get(): Promise<{ profile: TasteProfile; freeTextLikes: string; updatedAt: number }> {
-      const row = (await db.select().from(tasteProfiles).where(eq(tasteProfiles.tenantId, tenantId)).limit(1))[0];
+  const read = (): Read<StoredTaste> =>
+    defineRead([db.select().from(tasteProfiles).where(eq(tasteProfiles.tenantId, tenantId)).limit(1)], ([rows]) => {
+      const row = rows[0];
       const parsed = tasteProfileSchema.safeParse(safeJsonParse(row?.profileJson, {}));
       return {
         profile: parsed.success ? parsed.data : { entries: [], typicalTimeMin: null, macroSplit: null },
         freeTextLikes: row?.freeTextLikes ?? '',
         updatedAt: row?.updatedAt ?? 0,
       };
-    },
+    });
+  return {
+    read,
+    get: (): Promise<StoredTaste> => readOne(db, read()),
     async save(profile: TasteProfile, freeTextLikes: string): Promise<void> {
       const row = { tenantId, profileJson: JSON.stringify(profile), freeTextLikes, updatedAt: Date.now() };
       const { tenantId: _omit, ...set } = row;
@@ -105,13 +124,14 @@ export function tasteRepo(db: Db, tenantId: string) {
 // ------------------------------------------------------------------ pantry, prices, overrides
 export function pantryRepo(db: Db, tenantId: string) {
   const scope = eq(pantryItems.tenantId, tenantId);
+  /** Null when the household never configured its pantry (catalog defaults apply). */
+  const idsRead = (): Read<string[] | null> =>
+    defineRead([db.select().from(pantryItems).where(scope)], ([rows]) =>
+      rows.length ? rows.filter((r) => r.alwaysInStock).map((r) => r.ingredientId) : null,
+    );
   return {
-    /** Null when the household never configured its pantry (catalog defaults apply). */
-    async ids(): Promise<string[] | null> {
-      const rows = await db.select().from(pantryItems).where(scope);
-      if (!rows.length) return null;
-      return rows.filter((r) => r.alwaysInStock).map((r) => r.ingredientId);
-    },
+    idsRead,
+    ids: (): Promise<string[] | null> => readOne(db, idsRead()),
     /** Replaces the pantry. Removed defaults are kept as explicit "not in stock" rows. */
     async set(inStock: readonly string[], notInStock: readonly string[]): Promise<void> {
       const rows = [
@@ -138,7 +158,9 @@ export function pantryRepo(db: Db, tenantId: string) {
 
 export function pricesRepo(db: Db, tenantId: string) {
   const scope = eq(prices.tenantId, tenantId);
+  const listRead = () => defineRead([db.select().from(prices).where(scope)], ([rows]) => rows);
   return {
+    listRead,
     list: (store?: string) => db.select().from(prices).where(store ? and(scope, eq(prices.store, store)) : scope),
     async set(input: { store: string; ingredientId: string; packageSize: number; packageUnit: string; priceCents: number }) {
       const row = { tenantId, ...input, updatedAt: Date.now() };
@@ -158,7 +180,9 @@ export function pricesRepo(db: Db, tenantId: string) {
 
 export function overridesRepo(db: Db, tenantId: string) {
   const scope = eq(tenantIngredientOverrides.tenantId, tenantId);
+  const listRead = () => defineRead([db.select().from(tenantIngredientOverrides).where(scope)], ([rows]) => rows);
   return {
+    listRead,
     list: () => db.select().from(tenantIngredientOverrides).where(scope),
     async setBringName(ingredientId: string, bringName: string | null) {
       if (!bringName) {

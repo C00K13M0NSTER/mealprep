@@ -3,7 +3,7 @@ import type { CuisineKey, EquipmentKey, RecipeStatus, SourceKey, UnitKey } from 
 import { safeJsonParse } from '../../../shared/json';
 import type { RecipeInput } from '../../../shared/schemas';
 import { newId } from '../../crypto';
-import { chunkRows, runBatch, type BatchItem, type Db } from '../client';
+import { chunkRows, defineRead, readOne, runBatch, type BatchItem, type Db, type Read } from '../client';
 import { recipeIngredients, recipes, recipeSteps, recipeTags } from '../schema';
 
 export interface StoredIngredient {
@@ -153,94 +153,101 @@ export function recipesRepo(db: Db, tenantId: string) {
     db.delete(recipeTags).where(and(eq(recipeTags.tenantId, tenantId), eq(recipeTags.recipeId, recipeId))),
   ];
 
-  return {
-    /** All recipes of the household in the given statuses, with tags and ingredients (no steps). */
-    async list(statuses: RecipeStatus[] = ['library', 'suggested']): Promise<StoredRecipe[]> {
-      if (!statuses.length) return [];
-      const rows = await db
-        .select()
-        .from(recipes)
-        .where(and(scope, inArray(recipes.status, statuses)))
-        .orderBy(asc(recipes.title));
-      const tagRows = await db.select().from(recipeTags).where(eq(recipeTags.tenantId, tenantId));
-      const ingRows = await db
-        .select()
-        .from(recipeIngredients)
-        .where(eq(recipeIngredients.tenantId, tenantId))
-        .orderBy(asc(recipeIngredients.position));
-      const tagsBy = new Map<string, string[]>();
-      for (const t of tagRows) tagsBy.set(t.recipeId, [...(tagsBy.get(t.recipeId) ?? []), t.tag]);
-      const ingBy = new Map<string, StoredIngredient[]>();
-      for (const i of ingRows) {
-        const list = ingBy.get(i.recipeId) ?? [];
-        list.push({
-          id: i.id,
-          ingredientId: i.ingredientId,
-          rawText: i.rawText,
-          qty: i.qty,
-          unit: i.unit as UnitKey | null,
-          note: i.note,
-          optional: i.optional,
-        });
-        ingBy.set(i.recipeId, list);
-      }
-      return rows.map((r) => toStored(r, tagsBy.get(r.id) ?? [], ingBy.get(r.id) ?? []));
-    },
+  const toIngredient = (i: typeof recipeIngredients.$inferSelect): StoredIngredient => ({
+    id: i.id,
+    ingredientId: i.ingredientId,
+    rawText: i.rawText,
+    qty: i.qty,
+    unit: i.unit as UnitKey | null,
+    note: i.note,
+    optional: i.optional,
+  });
 
-    async get(id: string): Promise<StoredRecipeWithSteps | null> {
-      const row = (await db.select().from(recipes).where(and(scope, eq(recipes.id, id))).limit(1))[0];
-      if (!row) return null;
-      const tagRows = await db
-        .select()
-        .from(recipeTags)
-        .where(and(eq(recipeTags.tenantId, tenantId), eq(recipeTags.recipeId, id)));
-      const ingRows = await db
-        .select()
-        .from(recipeIngredients)
-        .where(and(eq(recipeIngredients.tenantId, tenantId), eq(recipeIngredients.recipeId, id)))
-        .orderBy(asc(recipeIngredients.position));
-      const stepRows = await db
-        .select()
-        .from(recipeSteps)
-        .where(and(eq(recipeSteps.tenantId, tenantId), eq(recipeSteps.recipeId, id)))
-        .orderBy(asc(recipeSteps.position));
-      const stored = toStored(
-        row,
-        tagRows.map((t) => t.tag),
-        ingRows.map((i) => ({
-          id: i.id,
-          ingredientId: i.ingredientId,
-          rawText: i.rawText,
-          qty: i.qty,
-          unit: i.unit as UnitKey | null,
-          note: i.note,
-          optional: i.optional,
-        })),
-      );
-      return {
-        ...stored,
-        steps: stepRows.map((s) => ({ id: s.id, position: s.position, text: s.text, timerSec: s.timerSec })),
-      };
-    },
+  /** All recipes of the household in the given statuses, with tags and ingredients (no steps). */
+  const listRead = (statuses: RecipeStatus[] = ['library', 'suggested']): Read<StoredRecipe[]> =>
+    defineRead(
+      [
+        db
+          .select()
+          .from(recipes)
+          .where(and(scope, inArray(recipes.status, statuses)))
+          .orderBy(asc(recipes.title)),
+        db.select().from(recipeTags).where(eq(recipeTags.tenantId, tenantId)),
+        db.select().from(recipeIngredients).where(eq(recipeIngredients.tenantId, tenantId)).orderBy(asc(recipeIngredients.position)),
+      ],
+      ([rows, tagRows, ingRows]) => {
+        const tagsBy = new Map<string, string[]>();
+        for (const t of tagRows) tagsBy.set(t.recipeId, [...(tagsBy.get(t.recipeId) ?? []), t.tag]);
+        const ingBy = new Map<string, StoredIngredient[]>();
+        for (const i of ingRows) {
+          const list = ingBy.get(i.recipeId) ?? [];
+          list.push(toIngredient(i));
+          ingBy.set(i.recipeId, list);
+        }
+        return rows.map((r) => toStored(r, tagsBy.get(r.id) ?? [], ingBy.get(r.id) ?? []));
+      },
+    );
+
+  const getRead = (id: string): Read<StoredRecipeWithSteps | null> =>
+    defineRead(
+      [
+        db.select().from(recipes).where(and(scope, eq(recipes.id, id))).limit(1),
+        db.select().from(recipeTags).where(and(eq(recipeTags.tenantId, tenantId), eq(recipeTags.recipeId, id))),
+        db
+          .select()
+          .from(recipeIngredients)
+          .where(and(eq(recipeIngredients.tenantId, tenantId), eq(recipeIngredients.recipeId, id)))
+          .orderBy(asc(recipeIngredients.position)),
+        db
+          .select()
+          .from(recipeSteps)
+          .where(and(eq(recipeSteps.tenantId, tenantId), eq(recipeSteps.recipeId, id)))
+          .orderBy(asc(recipeSteps.position)),
+      ],
+      ([rows, tagRows, ingRows, stepRows]) => {
+        const row = rows[0];
+        if (!row) return null;
+        return {
+          ...toStored(row, tagRows.map((t) => t.tag), ingRows.map(toIngredient)),
+          steps: stepRows.map((s) => ({ id: s.id, position: s.position, text: s.text, timerSec: s.timerSec })),
+        };
+      },
+    );
+
+  const insertStatements = (id: string, input: RecipeInput, extras: RecipeExtras, now: number): BatchItem[] => [
+    db.insert(recipes).values({
+      id,
+      tenantId,
+      ...baseValues(input),
+      status: extras.status ?? 'library',
+      inspiredByRecipeIdsJson: JSON.stringify(extras.inspiredByRecipeIds ?? []),
+      generationMetaJson: extras.generationMeta ? JSON.stringify(extras.generationMeta) : null,
+      nutritionEstimated: extras.nutritionEstimated ?? false,
+      createdAt: now,
+      updatedAt: now,
+    }),
+    ...childStatements(id, input),
+  ];
+
+  return {
+    listRead,
+    list: (statuses?: RecipeStatus[]): Promise<StoredRecipe[]> => readOne(db, listRead(statuses)),
+
+    getRead,
+    get: (id: string): Promise<StoredRecipeWithSteps | null> => readOne(db, getRead(id)),
 
     async create(input: RecipeInput, extras: RecipeExtras = {}): Promise<string> {
       const id = newId();
-      const now = Date.now();
-      await runBatch(db, [
-        db.insert(recipes).values({
-          id,
-          tenantId,
-          ...baseValues(input),
-          status: extras.status ?? 'library',
-          inspiredByRecipeIdsJson: JSON.stringify(extras.inspiredByRecipeIds ?? []),
-          generationMetaJson: extras.generationMeta ? JSON.stringify(extras.generationMeta) : null,
-          nutritionEstimated: extras.nutritionEstimated ?? false,
-          createdAt: now,
-          updatedAt: now,
-        }),
-        ...childStatements(id, input),
-      ]);
+      await runBatch(db, insertStatements(id, input, extras, Date.now()));
       return id;
+    },
+
+    /** Stores several recipes in one atomic batch (new suggestions arrive in groups). */
+    async createMany(items: readonly { input: RecipeInput; extras?: RecipeExtras }[]): Promise<string[]> {
+      const now = Date.now();
+      const ids = items.map(() => newId());
+      await runBatch(db, items.flatMap((item, i) => insertStatements(ids[i] as string, item.input, item.extras ?? {}, now)));
+      return ids;
     },
 
     async update(id: string, input: RecipeInput, extras: Pick<RecipeExtras, 'nutritionEstimated'> = {}): Promise<boolean> {
@@ -261,11 +268,13 @@ export function recipesRepo(db: Db, tenantId: string) {
       return true;
     },
 
-    async patch(id: string, values: { favorite?: boolean; status?: RecipeStatus; source?: SourceKey }): Promise<void> {
-      await db
-        .update(recipes)
-        .set({ ...values, updatedAt: Date.now() })
-        .where(and(scope, eq(recipes.id, id)));
+    async patch(id: string | readonly string[], values: { favorite?: boolean; status?: RecipeStatus; source?: SourceKey }): Promise<void> {
+      const ids = typeof id === 'string' ? [id] : [...id];
+      const set = { ...values, updatedAt: Date.now() };
+      await runBatch(
+        db,
+        chunkRows(ids, 1).map((chunk) => db.update(recipes).set(set).where(and(scope, inArray(recipes.id, chunk)))),
+      );
     },
 
     async remove(id: string): Promise<void> {

@@ -1,4 +1,4 @@
-import type { Db } from '../client';
+import { readAll, type Db, type Read } from '../client';
 import { membersRepo, settingsRepo } from './household';
 import { imagesRepo } from './images';
 import { bringRepo, feedbackRepo, importJobsRepo, overridesRepo, pantryRepo, pricesRepo, tasteRepo } from './misc';
@@ -13,6 +13,8 @@ export function createRepos(db: Db, tenantId: string) {
   if (!tenantId) throw new Error('createRepos requires a tenant id');
   return {
     tenantId,
+    /** Sends several reads of this household to D1 in one batch (one query against the free plan's limit). */
+    read: <const R extends readonly Read<unknown>[]>(reads: R) => readAll(db, reads),
     members: membersRepo(db, tenantId),
     settings: settingsRepo(db, tenantId),
     recipes: recipesRepo(db, tenantId),

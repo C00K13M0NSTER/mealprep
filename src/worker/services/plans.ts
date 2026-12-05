@@ -22,7 +22,7 @@ import type { EntryRow, PlanRow, Repos } from '../db/repos';
 import type { AppEnv } from '../env';
 import { markPending } from '../integrations/bring/sync';
 import { badRequest, notFound } from '../middleware/errors';
-import { loadHousehold, loadRecipePool, type HouseholdContext, type RecipePool } from './household';
+import { buildRecipePool, loadHousehold, loadRecipePool, poolReads, type HouseholdContext, type RecipePool } from './household';
 import { toCardDto } from './recipes';
 import { regenerateShoppingList } from './shopping';
 import { ensurePool, generateIntoPool } from './suggestions';
@@ -34,6 +34,18 @@ export function assertWeekStart(weekStart: string): void {
 }
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
+
+/** Recipe pool and plan entries in one D1 round trip. */
+async function loadPoolWithEntries(
+  repos: Repos,
+  household: HouseholdContext,
+  planId: string,
+  weekStart: string,
+): Promise<{ pool: RecipePool; entries: EntryRow[] }> {
+  const options = { excludePlanId: planId, referenceWeek: weekStart };
+  const [stored, signals, lastPlanned, entries] = await repos.read([...poolReads(repos, options), repos.plans.entriesRead(planId)]);
+  return { pool: buildRecipePool(household, [stored, signals, lastPlanned], options), entries };
+}
 
 function toPlannedEntries(entries: readonly EntryRow[]): PlannedEntry[] {
   const keyById = new Map(entries.map((e) => [e.id, entryKey(e)]));
@@ -122,8 +134,7 @@ export async function buildPlanDto(
       `${conflicts.map((c) => `„${c.recipe.title}"`).join(', ')} passt nicht mehr zu euren Vorlieben – am besten tauschen.`,
     );
   }
-  const list = await repos.shopping.getList(plan.id);
-  const shoppingCount = list ? (await repos.shopping.items(list.id)).filter((i) => i.checked === 0).length : 0;
+  const shoppingCount = (await repos.shopping.listWithItems(plan.id))?.items.filter((i) => i.checked === 0).length ?? 0;
 
   return {
     id: plan.id,
@@ -161,8 +172,8 @@ export async function getPlan(db: Db, repos: Repos, weekStart: string): Promise<
   const plan = await repos.plans.getByWeek(weekStart);
   if (!plan) return null;
   const household = await loadHousehold(db, repos);
-  const pool = await loadRecipePool(repos, household, { excludePlanId: plan.id, referenceWeek: weekStart });
-  return buildPlanDto(repos, household, pool, plan, await repos.plans.entries(plan.id));
+  const { pool, entries } = await loadPoolWithEntries(repos, household, plan.id, weekStart);
+  return buildPlanDto(repos, household, pool, plan, entries);
 }
 
 /**
@@ -184,8 +195,10 @@ export async function generatePlan(env: AppEnv, db: Db, repos: Repos, weekStart:
     await ensurePool(env, repos, household, wantNew + 2);
   }
 
-  const pool = await loadRecipePool(repos, household, { excludePlanId: existing?.id ?? null, referenceWeek: weekStart });
-  const taste = (await repos.taste.get()).profile;
+  const options = { excludePlanId: existing?.id ?? null, referenceWeek: weekStart };
+  const [stored, signals, lastPlanned, storedTaste] = await repos.read([...poolReads(repos, options), repos.taste.read()]);
+  const pool = buildRecipePool(household, [stored, signals, lastPlanned], options);
+  const taste = storedTaste.profile;
   const seed = randomSeed();
   const result = planWeek(
     planRequest(
@@ -242,8 +255,7 @@ async function loadEntryContext(db: Db, repos: Repos, entryId: string): Promise<
   const plan = await repos.plans.getById(entry.planId);
   if (!plan) throw notFound('Der Wochenplan');
   const household = await loadHousehold(db, repos);
-  const pool = await loadRecipePool(repos, household, { excludePlanId: plan.id, referenceWeek: plan.weekStart });
-  return { household, pool, plan, entry, entries: await repos.plans.entries(plan.id) };
+  return { household, plan, entry, ...(await loadPoolWithEntries(repos, household, plan.id, plan.weekStart)) };
 }
 
 async function finish(repos: Repos, ctx: EntryContext): Promise<PlanDto> {
@@ -366,8 +378,7 @@ export async function markCooked(
   const recipe = ctx.pool.storedById.get(ctx.entry.recipeId);
   const household = ctx.household;
   // Reload so the DTO reflects the new rating.
-  const pool = await loadRecipePool(repos, household, { excludePlanId: ctx.plan.id, referenceWeek: ctx.plan.weekStart });
-  const entries = await repos.plans.entries(ctx.plan.id);
+  const { pool, entries } = await loadPoolWithEntries(repos, household, ctx.plan.id, ctx.plan.weekStart);
   return {
     plan: await buildPlanDto(repos, household, pool, ctx.plan, entries),
     offerAdopt: rating === 1 && recipe?.status === 'suggested',
@@ -380,8 +391,7 @@ export async function confirmPlan(db: Db, repos: Repos, planId: string): Promise
   await repos.plans.update(planId, { status: 'confirmed', confirmedAt: Date.now() });
   const row: PlanRow = { ...plan, status: 'confirmed', confirmedAt: Date.now() };
   const household = await loadHousehold(db, repos);
-  const pool = await loadRecipePool(repos, household, { excludePlanId: planId, referenceWeek: plan.weekStart });
-  const entries = await repos.plans.entries(planId);
+  const { pool, entries } = await loadPoolWithEntries(repos, household, planId, plan.weekStart);
   await regenerateShoppingList(repos, household, pool, planId, entries);
   return { plan: await buildPlanDto(repos, household, pool, row, entries), row };
 }
@@ -392,10 +402,10 @@ export async function prepSession(db: Db, repos: Repos, weekStart: string): Prom
   const plan = await repos.plans.getByWeek(weekStart);
   if (!plan) return null;
   const household = await loadHousehold(db, repos);
-  const pool = await loadRecipePool(repos, household, { excludePlanId: plan.id, referenceWeek: weekStart });
-  const entries = (await repos.plans.entries(plan.id)).filter((e) => !e.leftoverOf && !e.cooked);
+  const { pool, entries: allEntries } = await loadPoolWithEntries(repos, household, plan.id, weekStart);
+  const entries = allEntries.filter((e) => !e.leftoverOf && !e.cooked);
   const extraServings = new Map<string, number>();
-  for (const e of await repos.plans.entries(plan.id)) {
+  for (const e of allEntries) {
     if (e.leftoverOf) extraServings.set(e.leftoverOf, (extraServings.get(e.leftoverOf) ?? 0) + e.servings);
   }
   return buildPrepSession(

@@ -14,6 +14,7 @@ import type { MemberDto } from '../../shared/types';
 import { loadCatalog, type Catalog } from '../db/global';
 import type { Db } from '../db/client';
 import type { Repos, StoredRecipe } from '../db/repos';
+import type { RecipeFeedbackSignals } from '../db/repos/misc';
 
 /** Everything the planner, the suggestion generator and the DTO mappers need for one household. */
 export interface HouseholdContext {
@@ -44,13 +45,15 @@ export function effectivePrices(
 }
 
 export async function loadHousehold(db: Db, repos: Repos): Promise<HouseholdContext> {
-  const [catalog, settings, members, pantryIds, tenantPrices, overrides] = await Promise.all([
+  const [catalog, [settings, members, pantryIds, tenantPrices, overrides]] = await Promise.all([
     loadCatalog(db),
-    repos.settings.get(),
-    repos.members.list(),
-    repos.pantry.ids(),
-    repos.prices.list(),
-    repos.overrides.list(),
+    repos.read([
+      repos.settings.read(),
+      repos.members.listRead(),
+      repos.pantry.idsRead(),
+      repos.prices.listRead(),
+      repos.overrides.listRead(),
+    ]),
   ]);
   const pantry = new Set(pantryIds ?? catalog.items.filter((i) => i.pantryDefault).map((i) => i.id));
   const bringNames = new Map(catalog.items.map((i) => [i.id, i.bringName]));
@@ -82,17 +85,23 @@ export interface RecipePool {
   plannerById: Map<string, PlannerRecipe>;
 }
 
-/** Loads the household's recipes together with their feedback signals in the planner's shape. */
-export async function loadRecipePool(
-  repos: Repos,
-  household: HouseholdContext,
-  options: { statuses?: StoredRecipe['status'][]; excludePlanId?: string | null; referenceWeek?: string } = {},
-): Promise<RecipePool> {
-  const [stored, signals, lastPlanned] = await Promise.all([
-    repos.recipes.list(options.statuses ?? ['library', 'suggested']),
-    repos.feedback.signals(),
-    repos.plans.lastPlannedWeeks(options.excludePlanId ?? null),
-  ]);
+export interface PoolOptions {
+  statuses?: StoredRecipe['status'][];
+  excludePlanId?: string | null;
+  referenceWeek?: string;
+}
+
+/** The reads behind a recipe pool, so callers can send them along with their own in one batch. */
+export const poolReads = (repos: Repos, options: PoolOptions = {}) =>
+  [
+    repos.recipes.listRead(options.statuses ?? ['library', 'suggested']),
+    repos.feedback.signalsRead(),
+    repos.plans.lastPlannedWeeksRead(options.excludePlanId ?? null),
+  ] as const;
+
+type PoolData = [stored: StoredRecipe[], signals: Map<string, RecipeFeedbackSignals>, lastPlanned: Map<string, string>];
+
+export function buildRecipePool(household: HouseholdContext, [stored, signals, lastPlanned]: PoolData, options: PoolOptions = {}): RecipePool {
   const reference = options.referenceWeek ?? todayIso();
   const planner = stored.map((recipe) => toPlanner(recipe, household, {
     ...NO_SIGNALS,
@@ -107,6 +116,11 @@ export async function loadRecipePool(
     planner,
     plannerById: new Map(planner.map((r) => [r.id, r])),
   };
+}
+
+/** Loads the household's recipes together with their feedback signals in the planner's shape. */
+export async function loadRecipePool(repos: Repos, household: HouseholdContext, options: PoolOptions = {}): Promise<RecipePool> {
+  return buildRecipePool(household, await repos.read(poolReads(repos, options)), options);
 }
 
 export function toPlanner(

@@ -11,7 +11,7 @@ import {
 import type { Repos } from '../db/repos';
 import type { AppEnv } from '../env';
 import { createLlmProvider } from '../llm';
-import { loadRecipePool, toPlanner, type HouseholdContext, type RecipePool } from './household';
+import { buildRecipePool, poolReads, toPlanner, type HouseholdContext, type RecipePool } from './household';
 
 /** Size of the pre-generated pool the cron job keeps per household (CLAUDE.md §6a). */
 export const POOL_TARGET = 12;
@@ -49,11 +49,12 @@ export function pickStyleExamples(pool: RecipePool, household: HouseholdContext,
 
 /** Recomputes the taste profile from library and feedback and stores it. */
 export async function refreshTasteProfile(repos: Repos, household: HouseholdContext): Promise<TasteProfile> {
-  const [pool, archived, current] = await Promise.all([
-    loadRecipePool(repos, household),
-    repos.recipes.list(['archived']),
-    repos.taste.get(),
+  const [stored, signals, lastPlanned, archived, current] = await repos.read([
+    ...poolReads(repos),
+    repos.recipes.listRead(['archived']),
+    repos.taste.read(),
   ]);
+  const pool = buildRecipePool(household, [stored, signals, lastPlanned]);
   const negatives = archived
     .filter((r) => r.source === 'generated')
     .map((r) => ({ ...toPlanner(r, household), archivedUnused: true }));
@@ -78,11 +79,12 @@ export async function generateIntoPool(
   options: GenerateOptions,
 ): Promise<{ ids: string[]; result: GenerationResult }> {
   if (options.count <= 0) return { ids: [], result: { suggestions: [], rejected: [], usedFallback: false } };
-  const [pool, archived, taste] = await Promise.all([
-    loadRecipePool(repos, household),
-    repos.recipes.list(['archived']),
-    repos.taste.get(),
+  const [stored, signals, lastPlanned, archived, taste] = await repos.read([
+    ...poolReads(repos),
+    repos.recipes.listRead(['archived']),
+    repos.taste.read(),
   ]);
+  const pool = buildRecipePool(household, [stored, signals, lastPlanned]);
   const { settings } = household;
   const slots = Math.max(1, weekSlots({ weekStart: todayIso(), settings }).length);
   const servings = householdServings(household.plannerMembers);
@@ -108,17 +110,17 @@ export async function generateIntoPool(
   };
 
   const result = await generateSuggestions(ctx, createLlmProvider(env));
-  const ids: string[] = [];
-  for (const suggestion of result.suggestions) {
-    ids.push(
-      await repos.recipes.create(suggestion.recipe, {
+  const ids = await repos.recipes.createMany(
+    result.suggestions.map((suggestion) => ({
+      input: suggestion.recipe,
+      extras: {
         status: 'suggested',
         inspiredByRecipeIds: suggestion.inspiredByRecipeIds,
         generationMeta: { ...suggestion.meta, inspiredByTitles: suggestion.inspiredByTitles },
         nutritionEstimated: true,
-      }),
-    );
-  }
+      },
+    })),
+  );
   return { ids, result };
 }
 
@@ -142,18 +144,17 @@ export async function ensurePool(
  * Archived suggestions feed the taste profile as negative signals.
  */
 export async function archiveStaleSuggestions(repos: Repos, now = Date.now()): Promise<number> {
-  const [suggested, signals] = await Promise.all([repos.recipes.list(['suggested']), repos.feedback.signals()]);
-  let archived = 0;
-  for (const recipe of suggested) {
+  const [suggested, signals] = await repos.read([repos.recipes.listRead(['suggested']), repos.feedback.signalsRead()]);
+  const stale = suggested.filter((recipe) => {
     const signal = signals.get(recipe.id);
     const disliked = (signal?.rating ?? 0) < 0;
-    const stale = now - recipe.createdAt > STALE_AFTER_WEEKS * WEEK_MS && !signal?.cookedCount;
-    if (disliked || stale) {
-      await repos.recipes.patch(recipe.id, { status: 'archived' });
-      archived++;
-    }
-  }
-  return archived;
+    return disliked || (now - recipe.createdAt > STALE_AFTER_WEEKS * WEEK_MS && !signal?.cookedCount);
+  });
+  await repos.recipes.patch(
+    stale.map((recipe) => recipe.id),
+    { status: 'archived' },
+  );
+  return stale.length;
 }
 
 /** "In Favoriten übernehmen": a cooked and liked suggestion becomes part of the library. */

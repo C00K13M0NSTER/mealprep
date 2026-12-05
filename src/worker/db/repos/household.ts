@@ -10,26 +10,33 @@ import {
 } from '../../../shared/schemas';
 import type { MemberDto } from '../../../shared/types';
 import { newId } from '../../crypto';
-import { runBatch, type Db } from '../client';
+import { defineRead, readOne, runBatch, type Db, type Read } from '../client';
 import { memberPreferences, members, tenantSettings } from '../schema';
 
 export function membersRepo(db: Db, tenantId: string) {
   const scope = eq(members.tenantId, tenantId);
+  const listRead = (): Read<MemberDto[]> =>
+    defineRead(
+      [
+        db.select().from(members).where(scope).orderBy(asc(members.position), asc(members.name)),
+        db.select().from(memberPreferences).where(eq(memberPreferences.tenantId, tenantId)),
+      ],
+      ([rows, prefs]) => {
+        const byMember = new Map(prefs.map((p) => [p.memberId, p]));
+        return rows.map((m) => ({
+          id: m.id,
+          name: m.name,
+          kind: m.kind,
+          portionFactor: m.portionFactor,
+          avatar: m.avatar,
+          dislikes: safeJsonParse<string[]>(byMember.get(m.id)?.dislikesJson, []),
+          allergies: safeJsonParse<AllergyKey[]>(byMember.get(m.id)?.allergiesJson, []),
+        }));
+      },
+    );
   return {
-    async list(): Promise<MemberDto[]> {
-      const rows = await db.select().from(members).where(scope).orderBy(asc(members.position), asc(members.name));
-      const prefs = await db.select().from(memberPreferences).where(eq(memberPreferences.tenantId, tenantId));
-      const byMember = new Map(prefs.map((p) => [p.memberId, p]));
-      return rows.map((m) => ({
-        id: m.id,
-        name: m.name,
-        kind: m.kind,
-        portionFactor: m.portionFactor,
-        avatar: m.avatar,
-        dislikes: safeJsonParse<string[]>(byMember.get(m.id)?.dislikesJson, []),
-        allergies: safeJsonParse<AllergyKey[]>(byMember.get(m.id)?.allergiesJson, []),
-      }));
-    },
+    listRead,
+    list: (): Promise<MemberDto[]> => readOne(db, listRead()),
 
     async create(input: MemberInput): Promise<string> {
       const id = newId();
@@ -144,11 +151,13 @@ function settingsToRow(tenantId: string, s: Settings): SettingsRow {
 }
 
 export function settingsRepo(db: Db, tenantId: string) {
-  const get = async (): Promise<Settings> => {
-    const rows = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
-    return rows[0] ? rowToSettings(rows[0]) : { ...DEFAULT_SETTINGS };
-  };
+  const read = (): Read<Settings> =>
+    defineRead([db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1)], ([rows]) =>
+      rows[0] ? rowToSettings(rows[0]) : { ...DEFAULT_SETTINGS },
+    );
+  const get = (): Promise<Settings> => readOne(db, read());
   return {
+    read,
     get,
     async update(patch: SettingsPatch): Promise<Settings> {
       const next: Settings = { ...(await get()), ...patch };

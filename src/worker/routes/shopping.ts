@@ -29,10 +29,9 @@ async function listDto(env: AppEnv, repos: Repos, weekStart: string): Promise<Sh
 
 async function touchPlan(repos: Repos, listId: string): Promise<void> {
   // A changed list has to reach Bring! again when the plan is already confirmed.
-  for (const plan of await repos.plans.listRecent(8)) {
-    const list = await repos.shopping.getList(plan.id);
-    if (list?.id === listId && plan.status === 'confirmed') await markPending(repos, plan.id);
-  }
+  const list = await repos.shopping.getListById(listId);
+  const plan = list ? await repos.plans.getById(list.planId) : null;
+  if (plan?.status === 'confirmed') await markPending(repos, plan.id);
 }
 
 shoppingRoutes.get('/shopping/:weekStart', async (c) => {

@@ -92,8 +92,8 @@ export async function regenerateShoppingList(
   planId: string,
   entries: readonly EntryRow[],
 ): Promise<void> {
-  const existing = await repos.shopping.getList(planId);
-  const previous = existing ? await repos.shopping.items(existing.id) : [];
+  const existing = await repos.shopping.listWithItems(planId);
+  const previous = existing?.items ?? [];
   const previousBy = new Map(previous.map((p) => [itemKey(p), p]));
   const manual = previous.filter((p) => p.sourceRecipeIds.includes(MANUAL_SOURCE));
   const generated = buildShoppingItems(entries, pool.plannerById, household).map((item) => {
@@ -101,7 +101,7 @@ export async function regenerateShoppingList(
     // Same ingredient as before: keep its id and its check mark.
     return { ...item, id: before?.id, checked: before?.checked ?? 0 };
   });
-  await repos.shopping.save(planId, [...generated, ...manual.map(({ listId: _listId, ...rest }) => rest)]);
+  await repos.shopping.save(planId, [...generated, ...manual.map(({ listId: _listId, ...rest }) => rest)], existing?.list.id ?? null);
 }
 
 export function toShoppingItemDto(item: ShoppingItemRow, titles: ReadonlyMap<string, string>): ShoppingItemDto {
@@ -155,14 +155,14 @@ export async function toShoppingListDto(
   titles: ReadonlyMap<string, string>,
   bring: BringStatusDto,
 ): Promise<ShoppingListDto | null> {
-  const list = await repos.shopping.getList(plan.id);
-  if (!list) return null;
-  const items = (await repos.shopping.items(list.id)).map((i) => toShoppingItemDto(i, titles));
+  const stored = await repos.shopping.listWithItems(plan.id);
+  if (!stored) return null;
+  const items = stored.items.map((i) => toShoppingItemDto(i, titles));
   return {
     planId: plan.id,
     weekStart: plan.weekStart,
     planStatus: plan.status,
-    generatedAt: list.generatedAt,
+    generatedAt: stored.list.generatedAt,
     items,
     totalCostCents: items.filter((i) => i.checked !== 2).reduce((sum, i) => sum + i.costCents, 0),
     bring,

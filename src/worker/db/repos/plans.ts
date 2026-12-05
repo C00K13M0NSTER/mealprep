@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { SlotKey } from '../../../shared/domain';
 import { newId } from '../../crypto';
-import { chunkRows, runBatch, type BatchItem, type Db } from '../client';
+import { chunkRows, defineRead, readOne, runBatch, type BatchItem, type Db, type Read } from '../client';
 import { mealPlanEntries, mealPlans, shoppingListItems, shoppingLists } from '../schema';
 
 export type PlanRow = typeof mealPlans.$inferSelect;
@@ -64,9 +64,40 @@ export function plansRepo(db: Db, tenantId: string) {
     return chunkRows(rows, 11).map((chunk) => db.insert(mealPlanEntries).values(chunk));
   };
 
+  const SLOT_ORDER: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2 };
+  const entriesRead = (planId: string): Read<EntryRow[]> =>
+    defineRead(
+      [db.select().from(mealPlanEntries).where(and(entryScope, eq(mealPlanEntries.planId, planId))).orderBy(asc(mealPlanEntries.date))],
+      ([rows]) =>
+        rows.map(toEntry).sort((a, b) => a.date.localeCompare(b.date) || (SLOT_ORDER[a.slot] ?? 0) - (SLOT_ORDER[b.slot] ?? 0)),
+    );
+
+  /** Latest week each recipe was planned in, ignoring the given plan. */
+  const lastPlannedWeeksRead = (excludePlanId: string | null): Read<Map<string, string>> =>
+    defineRead(
+      [
+        db
+          .select({ recipeId: mealPlanEntries.recipeId, weekStart: mealPlans.weekStart })
+          .from(mealPlanEntries)
+          .innerJoin(mealPlans, and(eq(mealPlans.id, mealPlanEntries.planId), eq(mealPlans.tenantId, tenantId)))
+          .where(excludePlanId ? and(entryScope, ne(mealPlanEntries.planId, excludePlanId)) : entryScope),
+      ],
+      ([rows]) => {
+        const latest = new Map<string, string>();
+        for (const row of rows) {
+          const current = latest.get(row.recipeId);
+          if (!current || row.weekStart > current) latest.set(row.recipeId, row.weekStart);
+        }
+        return latest;
+      },
+    );
+
+  const byWeekRead = (weekStart: string): Read<PlanRow | null> =>
+    defineRead([db.select().from(mealPlans).where(and(scope, eq(mealPlans.weekStart, weekStart))).limit(1)], ([rows]) => rows[0] ?? null);
+
   return {
-    getByWeek: async (weekStart: string) =>
-      (await db.select().from(mealPlans).where(and(scope, eq(mealPlans.weekStart, weekStart))).limit(1))[0] ?? null,
+    byWeekRead,
+    getByWeek: (weekStart: string): Promise<PlanRow | null> => readOne(db, byWeekRead(weekStart)),
 
     getById: async (id: string) => (await db.select().from(mealPlans).where(and(scope, eq(mealPlans.id, id))).limit(1))[0] ?? null,
 
@@ -91,15 +122,8 @@ export function plansRepo(db: Db, tenantId: string) {
       await db.update(mealPlans).set(values).where(and(scope, eq(mealPlans.id, id)));
     },
 
-    async entries(planId: string): Promise<EntryRow[]> {
-      const rows = await db
-        .select()
-        .from(mealPlanEntries)
-        .where(and(entryScope, eq(mealPlanEntries.planId, planId)))
-        .orderBy(asc(mealPlanEntries.date));
-      const order: Record<string, number> = { breakfast: 0, lunch: 1, dinner: 2 };
-      return rows.map(toEntry).sort((a, b) => a.date.localeCompare(b.date) || (order[a.slot] ?? 0) - (order[b.slot] ?? 0));
-    },
+    entriesRead,
+    entries: (planId: string): Promise<EntryRow[]> => readOne(db, entriesRead(planId)),
 
     async getEntry(id: string): Promise<EntryRow | null> {
       const row = (await db.select().from(mealPlanEntries).where(and(entryScope, eq(mealPlanEntries.id, id))).limit(1))[0];
@@ -134,20 +158,8 @@ export function plansRepo(db: Db, tenantId: string) {
       ]);
     },
 
-    /** Latest week each recipe was planned in, ignoring the given plan. */
-    async lastPlannedWeeks(excludePlanId: string | null): Promise<Map<string, string>> {
-      const rows = await db
-        .select({ recipeId: mealPlanEntries.recipeId, weekStart: mealPlans.weekStart })
-        .from(mealPlanEntries)
-        .innerJoin(mealPlans, and(eq(mealPlans.id, mealPlanEntries.planId), eq(mealPlans.tenantId, tenantId)))
-        .where(excludePlanId ? and(entryScope, ne(mealPlanEntries.planId, excludePlanId)) : entryScope);
-      const latest = new Map<string, string>();
-      for (const row of rows) {
-        const current = latest.get(row.recipeId);
-        if (!current || row.weekStart > current) latest.set(row.recipeId, row.weekStart);
-      }
-      return latest;
-    },
+    lastPlannedWeeksRead,
+    lastPlannedWeeks: (excludePlanId: string | null): Promise<Map<string, string>> => readOne(db, lastPlannedWeeksRead(excludePlanId)),
   };
 }
 
@@ -201,9 +213,37 @@ export function shoppingRepo(db: Db, tenantId: string) {
       sourceRecipeIdsJson: JSON.stringify(item.sourceRecipeIds),
     }));
 
+  /** The stored list of a plan together with its items, or null when none was generated yet. */
+  const listRead = (planId: string): Read<{ list: typeof shoppingLists.$inferSelect; items: ShoppingItemRow[] } | null> =>
+    defineRead(
+      [
+        db.select().from(shoppingLists).where(and(listScope, eq(shoppingLists.planId, planId))).limit(1),
+        db
+          .select()
+          .from(shoppingListItems)
+          .where(
+            and(
+              itemScope,
+              inArray(
+                shoppingListItems.listId,
+                db.select({ id: shoppingLists.id }).from(shoppingLists).where(and(listScope, eq(shoppingLists.planId, planId))),
+              ),
+            ),
+          )
+          .orderBy(asc(shoppingListItems.name)),
+      ],
+      ([lists, items]) => (lists[0] ? { list: lists[0], items: items.map(toItem) } : null),
+    );
+
   return {
+    listRead,
+    listWithItems: (planId: string) => readOne(db, listRead(planId)),
+
     getList: async (planId: string) =>
       (await db.select().from(shoppingLists).where(and(listScope, eq(shoppingLists.planId, planId))).limit(1))[0] ?? null,
+
+    getListById: async (listId: string) =>
+      (await db.select().from(shoppingLists).where(and(listScope, eq(shoppingLists.id, listId))).limit(1))[0] ?? null,
 
     async items(listId: string): Promise<ShoppingItemRow[]> {
       const rows = await db
@@ -214,13 +254,18 @@ export function shoppingRepo(db: Db, tenantId: string) {
       return rows.map(toItem);
     },
 
-    /** Creates or regenerates the list of a plan with the given items. */
-    async save(planId: string, items: readonly NewShoppingItem[]): Promise<string> {
-      const existing = (
-        await db.select().from(shoppingLists).where(and(listScope, eq(shoppingLists.planId, planId))).limit(1)
-      )[0];
-      const listId = existing?.id ?? newId();
-      const statements: BatchItem[] = existing
+    /**
+     * Creates or regenerates the list of a plan with the given items. Pass the id of the
+     * existing list (or null) when it is already known, to save the lookup.
+     */
+    async save(planId: string, items: readonly NewShoppingItem[], knownListId?: string | null): Promise<string> {
+      const existingId =
+        knownListId !== undefined
+          ? knownListId
+          : ((await db.select({ id: shoppingLists.id }).from(shoppingLists).where(and(listScope, eq(shoppingLists.planId, planId))).limit(1))[0]
+              ?.id ?? null);
+      const listId = existingId ?? newId();
+      const statements: BatchItem[] = existingId
         ? [
             db.update(shoppingLists).set({ generatedAt: Date.now() }).where(and(listScope, eq(shoppingLists.id, listId))),
             db.delete(shoppingListItems).where(and(itemScope, eq(shoppingListItems.listId, listId))),
