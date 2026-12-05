@@ -145,8 +145,8 @@ async function connectedRepos(slug: string): Promise<Repos> {
   const tenant = await tenantStore(db).create({ slug, name: slug, pinHash: 'x', pinSalt: 'y', bootstrapFingerprint: null });
   const repos = createRepos(db, tenant.id);
   await repos.bring.connect({
-    emailEnc: await encryptSecret('familie@example.com', env.DATA_ENCRYPTION_KEY, tenant.id),
-    passwordEnc: await encryptSecret(BRING_PASSWORD, env.DATA_ENCRYPTION_KEY, tenant.id),
+    emailEnc: await encryptSecret('familie@example.com', env.DATA_ENCRYPTION_KEY!, tenant.id),
+    passwordEnc: await encryptSecret(BRING_PASSWORD, env.DATA_ENCRYPTION_KEY!, tenant.id),
     userUuid: null,
     tokenEnc: null,
     tokenExpiresAt: null,
