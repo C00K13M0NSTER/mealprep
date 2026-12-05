@@ -13,9 +13,16 @@ export interface GeneratedImage {
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
+export interface ImageOptions {
+  width?: number;
+  height?: number;
+  steps?: number;
+  fields?: Record<string, string>;
+}
+
 export interface ImageGenerator {
   readonly model: string;
-  generate(prompt: string): Promise<GeneratedImage>;
+  generate(prompt: string, options?: ImageOptions): Promise<GeneratedImage>;
 }
 
 /** The models return bare base64; the first bytes tell the format. */
@@ -26,21 +33,23 @@ function sniffContentType(base64: string): GeneratedImage['contentType'] {
 }
 
 /** Pictures for dishes without a photo. Only Workers AI offers this; null when it is not bound or switched off. */
-export function createImageGenerator(env: AppEnv): ImageGenerator | null {
+export function createImageGenerator(env: AppEnv, modelOverride?: string): ImageGenerator | null {
   const ai = env.AI;
   if (!ai || ['builtin', 'none'].includes((env.LLM_PROVIDER ?? 'auto').toLowerCase())) return null;
-  const model = env.WORKERS_AI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+  const model = modelOverride || env.WORKERS_AI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
   return {
     model,
-    async generate(prompt) {
+    async generate(prompt, options = {}) {
       const text = prompt.slice(0, 2000);
-      let input: unknown = { prompt: text, steps: 4 };
+      let input: unknown = { prompt: text, steps: options.steps ?? 4 };
       if (model.includes('flux-2')) {
         // FLUX.2 takes multipart form data, also for a bare prompt (Cloudflare changelog 2026-01-15).
         const form = new FormData();
         form.append('prompt', text);
-        form.append('width', String(WIDTH));
-        form.append('height', String(HEIGHT));
+        form.append('width', String(options.width ?? WIDTH));
+        form.append('height', String(options.height ?? HEIGHT));
+        if (options.steps) form.append('steps', String(options.steps));
+        for (const [name, value] of Object.entries(options.fields ?? {})) form.append(name, value);
         const serialized = new Response(form);
         input = { multipart: { body: serialized.body, contentType: serialized.headers.get('content-type') } };
       }
@@ -50,7 +59,7 @@ export function createImageGenerator(env: AppEnv): ImageGenerator | null {
         const run = ai.run.bind(ai) as unknown as (model: string, input: unknown) => Promise<{ image?: unknown }>;
         output = await run(model, input);
       } catch (error) {
-        throw new LlmError(`Workers AI image request failed: ${error instanceof Error ? error.message.slice(0, 160) : 'unknown'}`);
+        throw new LlmError(`Workers AI image request failed: ${error instanceof Error ? error.message.slice(0, 300) : 'unknown'}`);
       }
       if (typeof output?.image !== 'string' || output.image.length < 1000) throw new LlmError('Workers AI returned no image');
       return { base64: output.image, contentType: sniffContentType(output.image) };
