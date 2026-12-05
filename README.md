@@ -63,41 +63,49 @@ Stelle, die den Mandanten bestimmt.
 Der Deploy über die Cloudflare-Git-Anbindung läuft im echten Konto durch. Das Verhalten der laufenden App bei
 Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Laufzeit getestet.
 
-1. **Secrets setzen** – ohne sie beantwortet der Worker alles außer `/health` mit HTTP 503 und nennt in der
-   Meldung, welcher Wert fehlt oder zu kurz ist.
+1. **PIN setzen** – das ist die einzige Pflichtangabe.
 
-   Im Dashboard: **Workers & Pages → mealprep → Settings → Variables and Secrets → Add**, Typ **Secret**, danach
-   **Deploy**. Oder im Terminal:
+   Im Dashboard: **Workers & Pages → mealprep → Settings → Variables and Secrets → Add**, Typ **Secret**,
+   Name `APP_PIN`, Wert die PIN aus 4 bis 8 Ziffern (nur die Ziffern, keine Anführungszeichen), danach **Deploy**.
+   Oder im Terminal: `npx wrangler secret put APP_PIN`.
 
-   ```bash
-   npx wrangler secret put SESSION_SECRET        # Zufallswert, mind. 16 Zeichen
-   npx wrangler secret put DATA_ENCRYPTION_KEY   # Zufallswert, mind. 16 Zeichen
-   npx wrangler secret put TENANT_BOOTSTRAP      # [{"slug":"dahlmann","name":"Familie Dahlmann","pin":"######"}]
-   ```
+   Gespeichert wird in der Datenbank nur ein Hash der PIN. Ändert man `APP_PIN`, gilt ab der nächsten Anmeldung
+   die neue PIN. Name und Kürzel des Haushalts stehen in `wrangler.jsonc` (`HOUSEHOLD_NAME`, `HOUSEHOLD_SLUG`).
 
-   Zufallswert erzeugen: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
-   `DATA_ENCRYPTION_KEY` verschlüsselt die Bring!-Zugangsdaten; wird er geändert, muss Bring! neu verbunden werden.
-   Bei `TENANT_BOOTSTRAP` die `######` durch die eigene PIN aus 4 bis 8 Ziffern ersetzen.
+   Optional, alle ebenfalls unter **Variables and Secrets**:
 
-   Wenn die Werte gesetzt sind und die App sie trotzdem vermisst, liegt es fast immer an einem dieser Punkte:
+   | Name | Wofür | Ohne den Wert |
+   |---|---|---|
+   | `DATA_ENCRYPTION_KEY` | verschlüsselt die Bring!-Zugangsdaten (beliebige Zeichenkette, mind. 16 Zeichen) | alles läuft, nur Bring! lässt sich nicht verbinden |
+   | `SESSION_SECRET` | Schlüssel für die Anmelde-Cookies (mind. 16 Zeichen) | die App erzeugt selbst einen Zufallsschlüssel und legt ihn in der Datenbank ab |
+   | `TENANT_BOOTSTRAP` | weitere Haushalte: `[{"slug":"oma","name":"Oma & Opa","pin":"1234"}]` | es gibt nur den Haushalt von `APP_PIN` |
+   | `ANTHROPIC_API_KEY` | Claude statt Workers AI (kostenpflichtig) | Workers AI bzw. der eingebaute Generator |
 
-   - Sie stehen unter **Settings → Build → Variables and secrets**. Das sind Variablen für den Build, die laufende
-     App sieht sie nicht. Sie gehören in den Abschnitt **Variables and Secrets** weiter oben auf derselben Seite.
+   Ändert man `SESSION_SECRET`, müssen sich alle neu anmelden; ändert man `DATA_ENCRYPTION_KEY`, muss Bring! neu
+   verbunden werden. Ein gesetzter, aber zu kurzer Wert wird nicht stillschweigend hingenommen: Die App antwortet
+   dann mit HTTP 503 und nennt die Variable.
+
+   Wenn ein Wert gesetzt ist und die App ihn trotzdem vermisst, liegt es fast immer an einem dieser Punkte:
+
+   - Er steht unter **Settings → Build → Variables and secrets**. Das sind Variablen für den Build, die laufende
+     App sieht sie nicht. Er gehört in den Abschnitt **Variables and Secrets** weiter oben auf derselben Seite.
    - Der Name weicht ab (Groß-/Kleinschreibung, Leerzeichen am Ende).
-   - Sie wurden als Typ „Text" angelegt und danach wurde deployt: Frühere Stände dieser Konfiguration haben solche
-     Variablen bei jedem Deploy gelöscht. Inzwischen bleiben sie erhalten (`keep_vars` in `wrangler.jsonc`);
-     einmal neu anlegen, am besten als Typ „Secret".
+   - Nach dem Anlegen wurde nicht auf **Deploy** geklickt.
+
+   Meldet die Anmeldung „Diese PIN stimmt leider nicht", obwohl die PIN stimmen müsste: `APP_PIN` einmal neu
+   setzen. Ist an der Einrichtung etwas falsch, steht es in der Meldung dabei.
 
 2. **Ressourcen**: `wrangler.jsonc` nennt die D1-Datenbank `mealprep` ohne ID; Wrangler legt sie beim ersten
    Deploy an und findet sie danach über den Namen wieder. Wer die ID lieber festschreibt, legt die Datenbank
    selbst an und trägt `database_id` in `wrangler.jsonc` ein. KV und R2 braucht die App nicht: Rezeptfotos
    liegen in D1 (Tabelle `images`), damit kein R2-Abo nötig ist.
 
-3. **Domain**: Die Subdomain ist noch offen (CLAUDE.md §13). Sobald sie feststeht, den auskommentierten
-   `routes`-Eintrag in `wrangler.jsonc` aktivieren.
+3. **Domain**: Die App läuft unter `mealprep.dahlmann.family` (Eintrag `routes` in `wrangler.jsonc`). Die Zone
+   `dahlmann.family` muss im selben Cloudflare-Konto liegen; den DNS-Eintrag legt der Deploy an. Die
+   `workers.dev`-Adresse bleibt zusätzlich erreichbar (`workers_dev`).
 
 4. **KI (optional)**: Ohne weiteres Zutun nutzt die App Workers AI, das im kostenlosen Plan enthalten ist.
-   Wer lieber Claude nutzt, setzt `npx wrangler secret put ANTHROPIC_API_KEY` – das ist ein kostenpflichtiger
+   Wer lieber Claude nutzt, setzt das Secret `ANTHROPIC_API_KEY` – das ist ein kostenpflichtiger
    Dienst von Anthropic. Erzwingen lässt sich der Anbieter über die Variable `LLM_PROVIDER`
    (`auto`, `anthropic`, `workers-ai`, `builtin`).
 

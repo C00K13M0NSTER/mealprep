@@ -9,6 +9,11 @@
   // Without it every deploy deletes them, which looks like "the secrets are set but missing".
   "keep_vars": true,
 
+  // Custom domain; the zone dahlmann.family lives in the same Cloudflare account and the
+  // DNS record is created by the deploy. The workers.dev address stays reachable as well.
+  "routes": [{ "pattern": "mealprep.dahlmann.family", "custom_domain": true }],
+  "workers_dev": true,
+
   // `wrangler deploy` on its own (this is what Cloudflare's Git integration runs) builds
   // the app first. When `npm run build` already ran, wrangler uses the generated config.
   "build": { "command": "npm run build" },
