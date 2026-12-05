@@ -16,6 +16,7 @@ import {
   findTenantByPin,
   isPinInUse,
   registerFailure,
+  setupStatus,
   throttleWaitSec,
   type ThrottleKey,
 } from '../services/auth';
@@ -47,23 +48,16 @@ authRoutes.post('/login', async (c) => {
   await enforceLoginRateLimit(c);
   const db = createDb(c.env.DB);
   const { pin } = await parseBody(c, loginSchema);
-
-  // Tenant hint from the host name ({slug}.<app host>), if such a tenant exists.
-  const firstLabel = new URL(c.req.url).hostname.split('.')[0] ?? '';
   const bootstrap = await ensureBootstrap(c.env, db);
-  const hinted = /^[a-z0-9-]{2,40}$/.test(firstLabel) ? await tenantStore(db).getBySlug(firstLabel) : null;
 
-  const keys: ThrottleKey[] = [
-    { key: await ipKey(c), freeAttempts: 3 },
-    hinted ? { key: `tenant:${hinted.id}`, freeAttempts: 5 } : GLOBAL_KEY,
-  ];
+  const keys: ThrottleKey[] = [{ key: await ipKey(c), freeAttempts: 3 }, GLOBAL_KEY];
   const wait = await throttleWaitSec(db, keys);
   if (wait > 0) {
     c.header('Retry-After', String(wait));
     throw new HttpError(429, `Zu viele Fehlversuche. Bitte warte ${wait} Sekunden.`, 'locked');
   }
 
-  const tenant = await findTenantByPin(db, pin, hinted?.slug ?? null);
+  const tenant = await findTenantByPin(db, pin);
   if (!tenant) {
     const setupProblem = bootstrap.state === 'invalid' ? `${bootstrap.problem}.` : null;
     // No household at all is a setup problem, not a wrong PIN – say so instead of counting a failed attempt.
@@ -76,15 +70,16 @@ authRoutes.post('/login', async (c) => {
       );
     }
     await registerFailure(db, keys);
-    throw new HttpError(
-      401,
-      setupProblem
-        ? `Diese PIN stimmt leider nicht. Hinweis zur Einrichtung: ${setupProblem} Bis das behoben ist, gilt die zuvor eingerichtete PIN.`
-        : 'Diese PIN stimmt leider nicht.',
-      'invalid_pin',
-    );
+    // Without APP_PIN the PIN typed in is compared with whatever was set up earlier – worth saying,
+    // because a variable saved in the wrong place looks exactly like a wrong PIN.
+    const hint = setupProblem
+      ? `Hinweis zur Einrichtung: ${setupProblem} Bis das behoben ist, gilt die zuvor eingerichtete PIN.`
+      : setupStatus(c.env).appPin === 'missing'
+        ? 'Hinweis zur Einrichtung: Beim Worker ist keine Variable APP_PIN angekommen; es gilt die zuvor eingerichtete PIN.'
+        : null;
+    throw new HttpError(401, hint ? `Diese PIN stimmt leider nicht. ${hint}` : 'Diese PIN stimmt leider nicht.', 'invalid_pin');
   }
-  await clearFailures(db, [keys[0] as ThrottleKey, ...(hinted ? [keys[1] as ThrottleKey] : [])]);
+  await clearFailures(db, [keys[0] as ThrottleKey]);
   if (pinNeedsRehash(tenant.pinHash)) {
     // The PIN is known to be right: renew a hash that was made with another round count.
     const { hash, salt } = await hashPin(pin);

@@ -61,19 +61,43 @@ export function parseBootstrap(raw: unknown): { entries: BootstrapEntries } | { 
 const DEFAULT_SLUG = 'haushalt';
 const DEFAULT_NAME = 'Unser Haushalt';
 
+const isUnset = (value: unknown) => value === undefined || value === null || value === '';
+
+/** APP_PIN as digits. Quotes and blanks around or between them come from pasting and are dropped. */
+function readAppPin(env: AppEnv): { pin: string } | { problem: string } | null {
+  const raw: unknown = env.APP_PIN;
+  if (isUnset(raw)) return null;
+  // A variable of type JSON arrives as a number.
+  const pin = pinSchema.safeParse(String(raw).replace(/["'`\s]/g, ''));
+  return pin.success ? { pin: pin.data } : { problem: 'APP_PIN muss aus 4 bis 8 Ziffern bestehen' };
+}
+
+/**
+ * Which settings reached the worker – states only, never a value. Shown by /health so a
+ * setup can be checked without guessing ("is the variable in the right place?").
+ */
+export function setupStatus(env: AppEnv) {
+  const appPin = readAppPin(env);
+  const secret = (value: unknown, absent: string) =>
+    isUnset(value) ? absent : typeof value === 'string' && value.length >= 16 ? 'set' : 'too_short';
+  return {
+    appPin: !appPin ? 'missing' : 'pin' in appPin ? 'set' : 'invalid',
+    tenantBootstrap: isUnset(env.TENANT_BOOTSTRAP) ? 'missing' : 'entries' in parseBootstrap(env.TENANT_BOOTSTRAP) ? 'set' : 'invalid',
+    sessionSecret: secret(env.SESSION_SECRET, 'generated'),
+    dataEncryptionKey: secret(env.DATA_ENCRYPTION_KEY, 'missing'),
+  };
+}
+
 /** The household that the single variable APP_PIN stands for; null when APP_PIN is not set. */
 function mainHousehold(env: AppEnv): { entry: BootstrapEntries[number] } | { problem: string } | null {
-  const raw: unknown = env.APP_PIN;
-  if (raw === undefined || raw === null || raw === '') return null;
-  // A variable of type JSON arrives as a number.
-  const pin = pinSchema.safeParse(String(raw).trim());
-  if (!pin.success) return { problem: 'APP_PIN muss aus 4 bis 8 Ziffern bestehen' };
+  const appPin = readAppPin(env);
+  if (!appPin || 'problem' in appPin) return appPin;
   const slug = (env.HOUSEHOLD_SLUG ?? '').trim().toLowerCase();
   return {
     entry: {
       slug: /^[a-z0-9-]{2,40}$/.test(slug) ? slug : DEFAULT_SLUG,
       name: (env.HOUSEHOLD_NAME ?? '').trim().slice(0, 80) || DEFAULT_NAME,
-      pin: pin.data,
+      pin: appPin.pin,
     },
   };
 }
@@ -121,13 +145,11 @@ export async function ensureBootstrap(env: AppEnv, db: Db): Promise<BootstrapSta
   return problems.length ? { state: 'invalid', problem: problems.join('; ') } : { state: 'ok' };
 }
 
-/** Finds the tenant a PIN belongs to. With a hint only that tenant is checked. */
-export async function findTenantByPin(db: Db, pin: string, hintSlug: string | null): Promise<TenantRow | null> {
-  const store = tenantStore(db);
-  const candidates = hintSlug ? [await store.getBySlug(hintSlug)].filter((t): t is TenantRow => !!t) : await store.list();
+/** Finds the household a PIN belongs to: the PIN alone identifies it (CLAUDE.md §3). */
+export async function findTenantByPin(db: Db, pin: string): Promise<TenantRow | null> {
   let match: TenantRow | null = null;
-  // Check every candidate so the timing does not reveal which tenant matched.
-  for (const tenant of candidates) {
+  // Check every household so the timing does not reveal which one matched.
+  for (const tenant of await tenantStore(db).list()) {
     if ((await verifyPin(pin, tenant.pinHash, tenant.pinSalt)) && !match) match = tenant;
   }
   return match;

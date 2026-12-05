@@ -15,6 +15,7 @@ import { planRoutes } from './routes/plans';
 import { recipeRoutes } from './routes/recipes';
 import { settingsRoutes } from './routes/settings';
 import { shoppingRoutes } from './routes/shopping';
+import { setupStatus } from './services/auth';
 
 const app = new Hono<AppContext>();
 
@@ -28,7 +29,8 @@ app.use('*', async (c, next) => {
 });
 
 // ---------------------------------------------------------------- public routes
-app.get('/health', (c) => c.json({ ok: true }));
+// Reports which settings reached the worker (states, never values), so a setup can be checked.
+app.get('/health', (c) => c.json({ ok: true, setup: setupStatus(c.env) }));
 
 /**
  * Fail closed on weak secrets: SESSION_SECRET and DATA_ENCRYPTION_KEY are optional, but a

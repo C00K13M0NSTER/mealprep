@@ -85,6 +85,9 @@ Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Lau
    verbunden werden. Ein gesetzter, aber zu kurzer Wert wird nicht stillschweigend hingenommen: Die App antwortet
    dann mit HTTP 503 und nennt die Variable.
 
+   Ob ein Wert beim Worker ankommt, zeigt `https://mealprep.dahlmann.family/health`: Dort steht je Einstellung
+   nur der Zustand (`set`, `missing`, `invalid`, `too_short`, `generated`), nie ein Wert.
+
    Wenn ein Wert gesetzt ist und die App ihn trotzdem vermisst, liegt es fast immer an einem dieser Punkte:
 
    - Er steht unter **Settings → Build → Variables and secrets**. Das sind Variablen für den Build, die laufende

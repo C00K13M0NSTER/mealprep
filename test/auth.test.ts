@@ -67,7 +67,7 @@ describe('PIN login', () => {
   it('rejects a wrong or malformed PIN with a German message', async () => {
     const wrong = await loginRequest('999999', freshIp());
     expect(wrong.status).toBe(401);
-    expect(((await wrong.json()) as ApiErrorBody).error).toBe('Diese PIN stimmt leider nicht.');
+    expect(((await wrong.json()) as ApiErrorBody).error).toMatch(/^Diese PIN stimmt leider nicht\./);
     expect(wrong.headers.get('Set-Cookie')).toBeNull();
 
     const malformed = await loginRequest('12ab', freshIp());
@@ -257,7 +257,37 @@ describe('setup with nothing but APP_PIN', () => {
 
     // A PIN typed into a variable of type JSON arrives as a number; a new value replaces the old PIN.
     expect((await post('/api/auth/login', { pin: '13579' }, bare(13579))).status).toBe(200);
-    expect((await post('/api/auth/login', { pin: '2468' }, bare(13579))).status).toBe(401);
+    const old = await post('/api/auth/login', { pin: '2468' }, bare(13579));
+    expect(old.status).toBe(401);
+    expect(((await old.json()) as ApiErrorBody).error).toBe('Diese PIN stimmt leider nicht.');
+    // Pasted with quotes or blanks, it is still the same PIN.
+    expect((await post('/api/auth/login', { pin: '13579' }, bare(' "135 79"\n'))).status).toBe(200);
+  });
+
+  it('accepts the PIN on any address, also one whose first label is a household name', async () => {
+    const { app } = await import('../src/worker/index');
+    const config = { ...bare('2468'), TENANT_BOOTSTRAP: '[{"slug":"mealprep","name":"Früher eingerichtet","pin":"9753"}]' };
+    const res = await app.request(
+      'https://mealprep.dahlmann.family/api/auth/login',
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': freshIp() }, body: JSON.stringify({ pin: '2468' }) },
+      config,
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as SessionDto).tenant.slug).toBe('zuhause');
+  });
+
+  it('reports on /health which settings arrived, never their values', async () => {
+    const { app } = await import('../src/worker/index');
+    const health = async (config: AppEnv) => (await app.request('/health', {}, config)).text();
+    expect(JSON.parse(await health(bare('2468')))).toEqual({
+      ok: true,
+      setup: { appPin: 'set', tenantBootstrap: 'missing', sessionSecret: 'generated', dataEncryptionKey: 'missing' },
+    });
+    const full = { ...bare('24a8'), TENANT_BOOTSTRAP: '{kaputt 5512', SESSION_SECRET: 'kurz-7781', DATA_ENCRYPTION_KEY: 'ein-langer-schluessel-9364' };
+    const text = await health(full);
+    expect(JSON.parse(text).setup).toEqual({ appPin: 'invalid', tenantBootstrap: 'invalid', sessionSecret: 'too_short', dataEncryptionKey: 'set' });
+    expect(text).not.toMatch(/24a8|5512|7781|9364/);
+    expect(JSON.parse(await health(bare(undefined))).setup.appPin).toBe('missing');
   });
 
   it('asks for the encryption key only when Bring! is connected', async () => {
@@ -374,8 +404,10 @@ describe('bootstrap', () => {
     expect(body.error).toContain('zuvor eingerichtete PIN');
     // The household that was set up before still gets in.
     expect((await attempt(ALPHA_PIN)).status).toBe(200);
-    // With a usable secret a wrong PIN is just a wrong PIN.
-    expect(((await (await loginRequest('999999', freshIp())).json()) as ApiErrorBody).error).toBe('Diese PIN stimmt leider nicht.');
+    // With a usable configuration a wrong PIN is a wrong PIN; without APP_PIN the message says which PIN applies.
+    expect(((await (await loginRequest('999999', freshIp())).json()) as ApiErrorBody).error).toBe(
+      'Diese PIN stimmt leider nicht. Hinweis zur Einrichtung: Beim Worker ist keine Variable APP_PIN angekommen; es gilt die zuvor eingerichtete PIN.',
+    );
   });
 
   it('says that no household is set up instead of rejecting the PIN', async () => {
