@@ -187,12 +187,15 @@ export async function generatePlan(env: AppEnv, db: Db, repos: Repos, weekStart:
   const previousEntries = existing ? await repos.plans.entries(existing.id) : [];
   const kept = previousEntries.filter((e) => (e.locked || e.cooked) && !e.leftoverOf);
 
-  // Make sure there are enough new dishes for the "Bewährt ↔ Neues" slider.
+  // Make sure there are enough new dishes: the share the "Bewährt ↔ Neues" slider asks for,
+  // and every slot the library cannot fill (a new household has no favourites yet).
   const openSlots = Math.max(0, weekSlots({ weekStart, settings: household.settings }).length - kept.length);
-  const wantNew = Math.round((openSlots * (100 - household.settings.favoritesRatio)) / 100);
+  const bySlider = Math.round((openSlots * (100 - household.settings.favoritesRatio)) / 100);
+  const shortage = openSlots - (await repos.recipes.count('library'));
+  const wantNew = Math.max(bySlider, shortage);
   if (wantNew > 0) {
     // Spare candidates so "Tauschen" and budget repair have something to work with.
-    await ensurePool(env, repos, household, wantNew + 2);
+    await ensurePool(env, repos, household, wantNew + (shortage > bySlider ? 1 : 2));
   }
 
   const options = { excludePlanId: existing?.id ?? null, referenceWeek: weekStart };

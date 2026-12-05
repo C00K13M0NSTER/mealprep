@@ -10,7 +10,7 @@ Läuft auf Cloudflare Workers (Hono + D1), Frontend mit React, Vite und Tailwind
 - **PIN-Login** pro Haushalt (Mandant), Sitzung per signiertem Cookie, Schutz vor Durchprobieren.
 - **Onboarding** in acht Schritten: Märkte, Budget und Personen, Ernährung, Ziele, Kochtage, Küchengeräte, Abneigungen pro Person, Favoriten ↔ Neues. Alles bleibt im Profil änderbar.
 - **Wochenplan**: mischt eure Favoriten mit neuen Vorschlägen, hält Allergien, Abneigungen, Geräte, Kochzeit und Budget ein, begründet jede Auswahl. Tauschen (auch mit Freitext-Wunsch), Sperren, Portionen, Entfernen, „Gekocht" mit Bewertung, Neu planen.
-- **Neuvorschläge**: Das System entwirft jede Woche neue Gerichte im Stil eurer Lieblingsrezepte. Jeder Vorschlag wird vor dem Speichern gegen eure Vorgaben geprüft; Nährwerte und Preis werden aus dem eigenen Zutatenkatalog berechnet. Das Geschmacksprofil ist im Profil sichtbar und editierbar.
+- **Neuvorschläge**: Das System entwirft jede Woche neue Gerichte im Stil eurer Lieblingsrezepte. Jeder Vorschlag wird vor dem Speichern gegen eure Vorgaben geprüft; Nährwerte und Preis werden aus dem eigenen Zutatenkatalog berechnet. Das Geschmacksprofil ist im Profil sichtbar und editierbar. Gerichte ohne Foto bekommen ein KI-Bild, das als solches gekennzeichnet ist.
 - **Rezepte**: Bibliothek mit Suche und Filtern, Portionsrechner, Kochmodus (große Schrift, Timer, Display bleibt an), eigenes Anlegen, Import per Link (schema.org), Text oder Foto – immer mit Prüfschritt vor dem Speichern.
 - **Einkaufsliste**: zusammengefasst, auf Einkaufsmengen gerundet, nach Supermarkt-Gängen sortiert, Vorrat wird abgezogen.
 - **Bring!**: automatischer Abgleich nach „Plan bestätigen"; ändert nur Artikel, die die App selbst gesetzt hat. Als Ausweichweg der offizielle Bring!-Import über einen signierten 24-Stunden-Link. Verbunden wird mit E-Mail und Passwort des Bring!-Kontos; wer sich dort über Google, Apple oder Facebook anmeldet, legt in Bring! einmal ein Passwort fest (Profil → Weitere Einstellungen → Passwort ändern) – die bisherige Anmeldung bleibt daneben bestehen.
@@ -114,6 +114,22 @@ Cloudflare (Login, Planung, Bring!, KI) ist dagegen nur lokal in der Workers-Lau
    Dienst von Anthropic. Erzwingen lässt sich der Anbieter über die Variable `LLM_PROVIDER`
    (`auto`, `anthropic`, `workers-ai`, `builtin`).
 
+   Die Workers-AI-Modelle stehen als Variablen in `wrangler.jsonc`:
+
+   | Variable | Modell | Aufgabe |
+   |---|---|---|
+   | `WORKERS_AI_MODEL` | Mistral Small 3.1 (24B) | neue Gerichte, Text-Import, Bildbeschreibung |
+   | `WORKERS_AI_VISION_MODEL` | Mistral Small 3.1 (24B) | Foto-Import (Screenshots, Buchseiten) |
+   | `WORKERS_AI_IMAGE_MODEL` | FLUX.2 klein 4B | Bilder für Gerichte ohne Foto (768×576) |
+
+   Gewählt nach Versuchen auf der laufenden App: Mistral schrieb in drei von drei Läufen gültige, sorgfältigere
+   deutsche Rezepte und kostet etwa ein Drittel der Neuronen von Llama 3.3 70B. `gpt-oss-120b` schrieb noch
+   bessere Rezepte, brauchte aber rund 30 Sekunden pro Gericht; `gemma-4-26b` lieferte leere Antworten.
+
+   **KI prüfen:** Angemeldet lässt `POST /api/ai/test` das eingestellte Modell (oder mit `{"model": "…"}` eines aus
+   der Liste in `src/worker/routes/recipes.ts`) ein Gericht für den eigenen Haushalt schreiben und meldet, was die
+   Prüfung dazu sagt. Gespeichert wird dabei nichts. Welcher Anbieter aktiv ist, steht unter `/health` (`ai`).
+
 ## Kosten: ausgelegt auf den kostenlosen Cloudflare-Plan
 
 Die App braucht nur Dienste, die im Free-Plan enthalten sind, und kein Zahlungsmittel im Konto:
@@ -121,8 +137,8 @@ Die App braucht nur Dienste, die im Free-Plan enthalten sind, und kein Zahlungsm
 | Dienst | Wofür | Grenze im Free-Plan |
 |---|---|---|
 | Workers | App und API | 100.000 Aufrufe pro Tag, 10 ms CPU-Zeit pro Aufruf |
-| D1 | alle Daten, auch Rezeptfotos | 500 MB pro Datenbank, 50 Abfragen pro Aufruf |
-| Workers AI | neue Gerichte, Text- und Foto-Import | 10.000 Neuronen pro Tag |
+| D1 | alle Daten, auch Rezeptfotos und KI-Bilder | 500 MB pro Datenbank, 50 Abfragen pro Aufruf |
+| Workers AI | neue Gerichte, Text- und Foto-Import, Bilder für Gerichte | 10.000 Neuronen pro Tag |
 | Cron Triggers | Bring!-Abgleich, Wochenvorbereitung | 5 pro Konto, die App nutzt 2 |
 | Workers Builds | Deploy bei jedem Push | 3.000 Build-Minuten pro Monat |
 
@@ -141,6 +157,10 @@ Was dafür im Code beachtet ist:
   ohnehin nicht schützen; gegen Durchprobieren wirken Rate-Limit und wachsende Wartezeit.
 - **Fotos**: werden im Browser auf höchstens 1600 px verkleinert; ein Bild darf 1,4 MB groß sein. 500 MB reichen
   damit für grob 1.000 bis 2.000 Rezeptfotos.
+- **KI-Bilder**: Ein Gericht ohne Foto bekommt ein Bild, sobald seine Karte sichtbar wird – einmal erzeugt, dann
+  gespeichert (rund 280 KB, laut Preisliste etwa 45 Neuronen). Pro Haushalt entstehen höchstens 40 Bilder am Tag.
+  Bilder archivierter Vorschläge werden wieder gelöscht. Auf der Rezeptseite lässt sich ein KI-Bild neu erzeugen;
+  ein eigenes Foto wird nie ersetzt.
 
 **Nicht garantiert ist die CPU-Grenze von 10 ms.** Auf dem Entwicklungsrechner gemessen braucht eine
 Wochenplanung rund 2 ms, beim ersten Lauf nach dem Start aber rund 17 ms, weil der Code dann noch nicht optimiert

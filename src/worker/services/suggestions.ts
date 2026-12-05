@@ -16,8 +16,8 @@ import { buildRecipePool, poolReads, toPlanner, type HouseholdContext, type Reci
 
 /** Size of the pre-generated pool the cron job keeps per household (CLAUDE.md §6a). */
 export const POOL_TARGET = 12;
-/** Upper bound for generation inside a user request, to keep it responsive. */
-export const MAX_LIVE_GENERATION = 6;
+/** Upper bound for generation inside a user request, to keep it responsive: a full week of dinners. */
+export const MAX_LIVE_GENERATION = 7;
 /** Suggestions nobody cooked are archived after this many weeks. */
 export const STALE_AFTER_WEEKS = 4;
 

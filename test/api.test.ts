@@ -470,6 +470,28 @@ describe('import and AI availability', () => {
   });
 });
 
+describe('first plan of a new household', () => {
+  it('fills every cook day although there is no recipe of its own yet', async () => {
+    // A household that never existed before, created the way a real setup does it.
+    const { app } = await import('../src/worker/index');
+    const fresh = { ...(env as unknown as AppEnv), APP_PIN: '864213', HOUSEHOLD_SLUG: 'frisch-eingezogen', HOUSEHOLD_NAME: 'Frisch eingezogen' };
+    const signIn = await app.request(
+      '/api/auth/login',
+      { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.250' }, body: JSON.stringify({ pin: '864213' }) },
+      fresh,
+    );
+    expect(signIn.status).toBe(200);
+    const household = client((signIn.headers.get('Set-Cookie') ?? '').split(';')[0]);
+
+    await household.json('PATCH', '/api/settings', { cookDays: [0, 1, 2, 3, 4, 5, 6], favoritesRatio: 60, onboardingDone: true });
+    expect(await household.json<RecipeCardDto[]>('GET', '/api/recipes?status=library')).toEqual([]);
+    const { plan } = await household.json<{ plan: PlanDto }>('POST', '/api/plans/2027-01-11/generate');
+    // The slider alone would ask for 3 new dishes; the empty library needs all 7.
+    expect(plan.entries).toHaveLength(7);
+    expect(plan.stats).toMatchObject({ favorites: 0, suggestions: 7 });
+  });
+});
+
 describe('cron jobs', () => {
   it('prepares next week for onboarded households and keeps the pool filled', async () => {
     const { api } = await setupHousehold(ALPHA_PIN);
