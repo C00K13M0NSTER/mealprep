@@ -64,7 +64,12 @@ type Fetcher = typeof fetch;
 const FALLBACK_TOKEN_TTL_SEC = 3600;
 
 export class BringClient {
-  constructor(private readonly fetcher: Fetcher = fetch) {}
+  /**
+   * The default must not be the bare global: stored on the instance and called as
+   * `this.fetcher(…)`, `fetch` would run with the client as `this`, which the Workers
+   * runtime rejects ("Illegal invocation") before any request leaves.
+   */
+  constructor(private readonly fetcher: Fetcher = (input, init) => fetch(input, init)) {}
 
   private async request(path: string, init: RequestInit, auth?: BringAuth): Promise<Response> {
     const headers: Record<string, string> = { ...BASE_HEADERS, ...((init.headers as Record<string, string>) ?? {}) };
@@ -75,7 +80,11 @@ export class BringClient {
     let response: Response;
     try {
       response = await this.fetcher(`${BASE_URL}${path}`, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch {
+    } catch (error) {
+      // The cause goes to the log (name and message of the error, never credentials).
+      console.error(
+        JSON.stringify({ level: 'error', scope: 'bring', path: path.split('/')[0], name: error instanceof Error ? error.name : 'unknown', detail: error instanceof Error ? error.message.slice(0, 160) : '' }),
+      );
       throw new BringError('network', 'Bring! ist gerade nicht erreichbar.');
     }
     if (response.status === 401 || response.status === 403) {

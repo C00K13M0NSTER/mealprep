@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { decryptSecret, encryptSecret } from '../src/worker/crypto';
 import { createDb } from '../src/worker/db/client';
 import { tenantStore } from '../src/worker/db/global';
@@ -273,6 +273,20 @@ describe('BringClient', () => {
       ],
       sender: '',
     });
+  });
+
+  it('calls the global fetch the way the Workers runtime accepts it', async () => {
+    // workerd rejects `fetch` when it is called as a method of another object ("Illegal invocation").
+    const strictFetch = function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return Promise.resolve(Response.json({ uuid: 'u', access_token: 't', refresh_token: 'r', expires_in: 600 }));
+    };
+    vi.stubGlobal('fetch', strictFetch);
+    try {
+      await expect(new BringClient().login('a@b.de', 'x')).resolves.toMatchObject({ userUuid: 'u', accessToken: 't' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('turns failures into typed errors without leaking details', async () => {
