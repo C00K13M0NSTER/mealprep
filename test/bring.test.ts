@@ -100,6 +100,9 @@ describe('tenant secrets', () => {
   });
 });
 
+// Long and distinctive, so "is not contained in the ciphertext" cannot fail by chance.
+const BRING_PASSWORD = 'bring-test-passwort-4711';
+
 /** In-memory stand-in for the Bring! API with the same endpoints the client calls. */
 function fakeBring(initial: BringItem[] = [], options: { password?: string } = {}) {
   const list = new Map(initial.map((i) => [i.name, i.specification]));
@@ -113,7 +116,7 @@ function fakeBring(initial: BringItem[] = [], options: { password?: string } = {
     const headers = new Headers(init?.headers);
     if (path === 'bringauth') {
       const body = init?.body as URLSearchParams;
-      if (body.get('password') !== (options.password ?? 'pw')) return Response.json({ error: 'x', message: 'no' }, { status: 401 });
+      if (body.get('password') !== (options.password ?? BRING_PASSWORD)) return Response.json({ error: 'x', message: 'no' }, { status: 401 });
       token++;
       return Response.json({ uuid: 'user-1', name: 'Test', access_token: `token-${token}`, refresh_token: 'refresh', expires_in: 3600 });
     }
@@ -141,7 +144,7 @@ async function connectedRepos(slug: string): Promise<Repos> {
   const repos = createRepos(db, tenant.id);
   await repos.bring.connect({
     emailEnc: await encryptSecret('familie@example.com', env.DATA_ENCRYPTION_KEY, tenant.id),
-    passwordEnc: await encryptSecret('pw', env.DATA_ENCRYPTION_KEY, tenant.id),
+    passwordEnc: await encryptSecret(BRING_PASSWORD, env.DATA_ENCRYPTION_KEY, tenant.id),
     userUuid: null,
     tokenEnc: null,
     tokenExpiresAt: null,
@@ -172,7 +175,7 @@ describe('syncPlanToBring', () => {
     expect(conn.tokenEnc).toBeTruthy();
     for (const stored of [conn.emailEnc, conn.passwordEnc, conn.tokenEnc!]) {
       expect(stored).not.toContain('familie@example.com');
-      expect(stored).not.toContain('pw');
+      expect(stored).not.toContain(BRING_PASSWORD);
       expect(stored).not.toContain('token-');
     }
     expect((await repos.bring.syncItems('plan-1')).map((i) => i.bringName).sort()).toEqual(['Milch', 'Reis']);
