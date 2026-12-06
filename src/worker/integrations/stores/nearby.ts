@@ -46,9 +46,13 @@ interface PhotonFeature {
   };
 }
 
-const CHAINS: { store: StoreKey; pattern: RegExp }[] = [
+/** A market named just "Aldi": which of the two companies it is depends on where it stands. */
+type Chain = StoreKey | 'aldi';
+
+const CHAINS: { store: Chain; pattern: RegExp }[] = [
   { store: 'aldi_sued', pattern: /\baldi\b.*\bs(ü|ue|u)d\b/i },
   { store: 'aldi_nord', pattern: /\baldi\b.*\bnord\b/i },
+  { store: 'aldi', pattern: /\baldi\b/i },
   { store: 'edeka', pattern: /\bedeka\b|^e[ -](center|aktiv|neukauf)/i },
   { store: 'rewe', pattern: /\brewe\b/i },
   { store: 'lidl', pattern: /\blidl\b/i },
@@ -60,9 +64,26 @@ const CHAINS: { store: StoreKey; pattern: RegExp }[] = [
 ];
 
 /** Which of our chains a market belongs to, judged by its name. Independent shops give null. */
-export function classifyStore(name: string): StoreKey | null {
+export function classifyStore(name: string): Chain | null {
   return CHAINS.find((chain) => chain.pattern.test(name))?.store ?? null;
 }
+
+/**
+ * ALDI Nord or ALDI Süd at a place, roughly along the border between the two companies:
+ * Süd has Bavaria, Baden-Württemberg, the south-west, southern Hesse and the Rhineland.
+ * Only used where no market nearby carries "Nord" or "Süd" in its name.
+ */
+export function aldiAt({ lat, lon }: { lat: number; lon: number }): 'aldi_sued' | 'aldi_nord' {
+  if (lon >= 10) return lat > 50.45 ? 'aldi_nord' : 'aldi_sued';
+  if (lat < 50.6) return 'aldi_sued';
+  return lat < 51.5 && lon < 7.2 ? 'aldi_sued' : 'aldi_nord';
+}
+
+/** What is searched by name when a chain is not among the nearest markets. */
+const LOOKUPS: { query: string; covers: Chain[] }[] = [
+  { query: 'Aldi', covers: ['aldi', 'aldi_sued', 'aldi_nord'] },
+  ...STORES.filter((store) => !store.key.startsWith('aldi_')).map((store) => ({ query: store.label, covers: [store.key] as Chain[] })),
+];
 
 /** Great-circle distance in metres. */
 export function distanceMeters(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -73,16 +94,29 @@ export function distanceMeters(a: { lat: number; lon: number }, b: { lat: number
   return Math.round(2 * 6_371_000 * Math.asin(Math.sqrt(h)));
 }
 
+/** From Cloudflare a connection to the service fails now and then (answered as 521); a second try usually gets through. */
+const RETRY_AFTER_MS = [200, 600];
+
 async function photon(fetcher: Fetcher, path: string): Promise<PhotonFeature[]> {
-  let response: Response;
-  try {
-    response = await fetcher(`${BASE_URL}${path}`, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (error) {
-    throw new StoreLookupError('unavailable', `photon request failed: ${error instanceof Error ? error.name : 'unknown'}`);
+  let response: Response | null = null;
+  let failure = 'photon not asked';
+  for (let attempt = 0; attempt <= RETRY_AFTER_MS.length; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS[attempt - 1]));
+    try {
+      response = await fetcher(`${BASE_URL}${path}`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      response = null;
+      failure = `photon request failed: ${error instanceof Error ? error.name : 'unknown'}`;
+      continue;
+    }
+    if (response.status < 500 && response.status !== 429) break;
+    failure = `photon answered ${response.status}`;
+    response = null;
   }
+  if (!response) throw new StoreLookupError('unavailable', failure);
   if (!response.ok) throw new StoreLookupError('unavailable', `photon answered ${response.status}`);
   try {
     const data = (await response.json()) as { features?: PhotonFeature[] };
@@ -92,7 +126,9 @@ async function photon(fetcher: Fetcher, path: string): Promise<PhotonFeature[]> 
   }
 }
 
-function toStore(feature: PhotonFeature, centre: { lat: number; lon: number }): NearbyStoreDto | null {
+type Found = Omit<NearbyStoreDto, 'store'> & { store: Chain };
+
+function toStore(feature: PhotonFeature, centre: { lat: number; lon: number }): Found | null {
   const p = feature.properties;
   const [lon, lat] = feature.geometry?.coordinates ?? [];
   if (!p?.name || typeof lat !== 'number' || typeof lon !== 'number') return null;
@@ -128,7 +164,7 @@ export async function findNearbyStores(
   if (typeof lat !== 'number' || typeof lon !== 'number') throw new StoreLookupError('not_found', 'postal code unknown');
   const centre = { lat, lon };
 
-  const found: NearbyStoreDto[] = [];
+  const found: Found[] = [];
   const nearest = await photon(
     fetcher,
     `/reverse?lat=${lat}&lon=${lon}&radius=${SEARCH_RADIUS_KM}&limit=${NEAREST_LIMIT}&osm_tag=shop:supermarket&lang=de`,
@@ -138,19 +174,16 @@ export async function findNearbyStores(
     if (store) found.push(store);
   }
 
-  const has = (key: StoreKey) => found.some((store) => store.store === key);
-  // ALDI Nord and Süd share the country between them: where one is, the other need not be searched.
-  const aldi = has('aldi_sued') || has('aldi_nord');
-  const missing = STORES.filter((chain) => !has(chain.key) && !(aldi && chain.key.startsWith('aldi_')));
+  const missing = LOOKUPS.filter((lookup) => !found.some((store) => lookup.covers.includes(store.store)));
   if (missing.length && nearest.length >= NEAREST_LIMIT) {
     const dLat = SEARCH_RADIUS_KM / 111;
     const dLon = SEARCH_RADIUS_KM / (111 * Math.cos((lat * Math.PI) / 180));
     const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map((v) => v.toFixed(4)).join(',');
     const lookups = await Promise.allSettled(
-      missing.map((chain) =>
+      missing.map((lookup) =>
         photon(
           fetcher,
-          `/api/?q=${encodeURIComponent(chain.label)}&lat=${lat}&lon=${lon}&limit=5&osm_tag=shop:supermarket&lang=de&bbox=${bbox}`,
+          `/api/?q=${encodeURIComponent(lookup.query)}&lat=${lat}&lon=${lon}&limit=10&osm_tag=shop:supermarket&lang=de&bbox=${bbox}`,
         ),
       ),
     );
@@ -158,15 +191,20 @@ export async function findNearbyStores(
       if (lookup.status !== 'fulfilled') return;
       for (const feature of lookup.value) {
         const store = toStore(feature, centre);
-        if (store && store.store === missing[index]?.key && store.distanceM <= SEARCH_RADIUS_KM * 1000) found.push(store);
+        if (store && missing[index]?.covers.includes(store.store) && store.distanceM <= SEARCH_RADIUS_KM * 1000) found.push(store);
       }
     });
   }
 
-  found.sort((a, b) => a.distanceM - b.distanceM);
+  // Markets named just "Aldi" follow the ones nearby that say which company they are, else the map.
+  const count = (key: Chain) => found.filter((store) => store.store === key).length;
+  const aldi = count('aldi_sued') !== count('aldi_nord') ? (count('aldi_sued') > count('aldi_nord') ? 'aldi_sued' : 'aldi_nord') : aldiAt(centre);
+  const resolved: NearbyStoreDto[] = found.map((store) => ({ ...store, store: store.store === 'aldi' ? aldi : store.store }));
+
+  resolved.sort((a, b) => a.distanceM - b.distanceM);
   const perChain = new Map<StoreKey, number>();
   const seen = new Set<string>();
-  const stores = found.filter((store) => {
+  const stores = resolved.filter((store) => {
     const key = `${store.store}|${store.street}|${store.postalCode}`;
     const count = perChain.get(store.store) ?? 0;
     if (seen.has(key) || count >= BRANCHES_PER_CHAIN) return false;

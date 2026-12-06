@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyStore, findNearbyStores, StoreLookupError } from '../src/worker/integrations/stores/nearby';
+import { aldiAt, classifyStore, findNearbyStores, StoreLookupError } from '../src/worker/integrations/stores/nearby';
 
 const CENTRE = { lat: 50.95, lon: 6.92 };
 
@@ -14,11 +14,13 @@ const market = (name: string, north: number, street = 'Hauptstraße', housenumbe
   properties: { osm_key: 'shop', osm_value: 'supermarket', name, street, housenumber, postcode: '50823', city: 'Köln', countrycode: 'DE' },
 });
 
-function fakePhoton(answers: { postcodes?: unknown[]; nearest?: unknown[]; byName?: Record<string, unknown[]>; fail?: 'reverse' }) {
+function fakePhoton(answers: { postcodes?: unknown[]; nearest?: unknown[]; byName?: Record<string, unknown[]>; fail?: 'reverse'; failFirst?: number }) {
   const calls: string[] = [];
+  let toFail = answers.failFirst ?? 0;
   const fetcher = async (input: string) => {
     const url = new URL(input);
     calls.push(`${url.pathname}?${url.searchParams.get('q') ?? ''}`);
+    if (toFail-- > 0) return new Response('', { status: 521 });
     if (url.pathname === '/reverse') {
       if (answers.fail === 'reverse') return new Response('busy', { status: 503 });
       return Response.json({ features: answers.nearest ?? [] });
@@ -34,6 +36,7 @@ describe('markets near a postal code', () => {
     expect(classifyStore('REWE City')).toBe('rewe');
     expect(classifyStore('Aldi Süd')).toBe('aldi_sued');
     expect(classifyStore('ALDI Nord')).toBe('aldi_nord');
+    expect(classifyStore('Aldi')).toBe('aldi');
     expect(classifyStore('Netto Marken-Discount')).toBe('netto');
     expect(classifyStore('EDEKA Heyßel')).toBe('edeka');
     expect(classifyStore('E center')).toBe('edeka');
@@ -78,9 +81,31 @@ describe('markets near a postal code', () => {
 
     expect(result.stores.filter((s) => s.store === 'kaufland').map((s) => s.street)).toEqual(['Thebäerstraße 9']);
     expect(calls).toContain('/api/?Kaufland');
-    // ALDI Süd is there, so ALDI Nord is not looked for.
-    expect(calls).not.toContain('/api/?ALDI Nord');
+    // ALDI Süd is there, so ALDI is not looked for by name.
+    expect(calls).not.toContain('/api/?Aldi');
     expect(calls.length).toBeLessThanOrEqual(10);
+  });
+
+  it('decides for markets named just "Aldi" whether they are Nord or Süd', async () => {
+    // Others nearby say what they are: the plain ones follow them.
+    const mixed = await findNearbyStores('50823', fakePhoton({ postcodes: [postcode('50823')], nearest: [market('Aldi', 0.001), market('Aldi Süd', 0.002, 'Ring', '2')] }).fetcher);
+    expect(mixed.stores.map((s) => s.store)).toEqual(['aldi_sued', 'aldi_sued']);
+    // Nobody says it: the place decides (the test centre lies in Cologne).
+    const plain = await findNearbyStores('50823', fakePhoton({ postcodes: [postcode('50823')], nearest: [market('Aldi', 0.001)] }).fetcher);
+    expect(plain.stores.map((s) => s.store)).toEqual(['aldi_sued']);
+    expect(aldiAt({ lat: 52.52, lon: 13.4 })).toBe('aldi_nord'); // Berlin
+    expect(aldiAt({ lat: 53.55, lon: 10.0 })).toBe('aldi_nord'); // Hamburg
+    expect(aldiAt({ lat: 51.05, lon: 13.74 })).toBe('aldi_nord'); // Dresden
+    expect(aldiAt({ lat: 48.14, lon: 11.58 })).toBe('aldi_sued'); // München
+    expect(aldiAt({ lat: 50.11, lon: 8.68 })).toBe('aldi_sued'); // Frankfurt
+    expect(aldiAt({ lat: 51.51, lon: 7.47 })).toBe('aldi_nord'); // Dortmund
+  });
+
+  it('tries again when a connection to the map service fails', async () => {
+    const { fetcher, calls } = fakePhoton({ postcodes: [postcode('50823')], nearest: [market('Lidl', 0.01)], failFirst: 2 });
+    const result = await findNearbyStores('50823', fetcher);
+    expect(result.stores.map((s) => s.store)).toEqual(['lidl']);
+    expect(calls).toEqual(['/api/?50823', '/api/?50823', '/api/?50823', '/reverse?']);
   });
 
   it('reports an unknown postal code and an unreachable service differently', async () => {
