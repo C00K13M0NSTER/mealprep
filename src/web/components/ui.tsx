@@ -105,12 +105,15 @@ export function Chip({
   onToggle,
   children,
   emoji,
+  icon,
   disabled,
 }: {
   selected: boolean;
   onToggle: () => void;
   children: ReactNode;
   emoji?: string;
+  /** A drawn icon instead of an emoji. */
+  icon?: IconName;
   disabled?: boolean;
 }) {
   return (
@@ -129,6 +132,8 @@ export function Chip({
         <span className="bg-accent text-forest-950 inline-flex h-5 w-5 items-center justify-center rounded-full">
           <Icon name="check" size={13} strokeWidth={3} />
         </span>
+      ) : icon ? (
+        <Icon name={icon} size={16} />
       ) : emoji ? (
         <span aria-hidden="true">{emoji}</span>
       ) : null}
@@ -204,12 +209,14 @@ export function Notice({
   );
 }
 
-export function EmptyState({ emoji, title, children, action }: { emoji: string; title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ emoji, title, children, action }: { emoji?: string; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <div className="text-5xl" aria-hidden="true">
-        {emoji}
-      </div>
+      {emoji ? (
+        <div className="text-5xl" aria-hidden="true">
+          {emoji}
+        </div>
+      ) : null}
       <h2 className="text-xl">{title}</h2>
       {children ? <p className="text-muted max-w-md">{children}</p> : null}
       {action}

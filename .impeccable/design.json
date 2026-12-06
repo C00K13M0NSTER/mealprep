@@ -1,0 +1,562 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T17:46:26+01:00",
+  "title": "Design System: Mealprep",
+  "extensions": {
+    "colorMeta": {
+      "forest-950": {
+        "role": "primary",
+        "displayName": "Night Forest",
+        "canonical": "#0a2018",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-900": {
+        "role": "primary",
+        "displayName": "Forest Green",
+        "canonical": "#12372a",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-800": {
+        "role": "primary",
+        "displayName": "Deep Fir",
+        "canonical": "#1a4a39",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-700": {
+        "role": "primary",
+        "displayName": "Fir Green",
+        "canonical": "#24604a",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-600": {
+        "role": "primary",
+        "displayName": "Moss",
+        "canonical": "#2f7a5f",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-200": {
+        "role": "primary",
+        "displayName": "Sage Line",
+        "canonical": "#c4d9cd",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-100": {
+        "role": "primary",
+        "displayName": "Pale Sage",
+        "canonical": "#dde9e2",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "forest-50": {
+        "role": "primary",
+        "displayName": "Pale Green",
+        "canonical": "#eef4f0",
+        "tonalRamp": [
+          "#0a2018",
+          "#12372a",
+          "#1a4a39",
+          "#24604a",
+          "#2f7a5f",
+          "#c4d9cd",
+          "#dde9e2",
+          "#eef4f0"
+        ]
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "Lime",
+        "canonical": "#c6eb5a",
+        "tonalRamp": [
+          "oklch(20% 0.05 124)",
+          "oklch(34% 0.09 124)",
+          "oklch(48% 0.13 124)",
+          "oklch(62% 0.16 124)",
+          "oklch(74% 0.18 124)",
+          "#afd93a",
+          "#c6eb5a",
+          "#eaf7c4"
+        ]
+      },
+      "accent-strong": {
+        "role": "secondary",
+        "displayName": "Pressed Lime",
+        "canonical": "#afd93a",
+        "tonalRamp": [
+          "oklch(20% 0.05 124)",
+          "oklch(34% 0.09 124)",
+          "oklch(48% 0.13 124)",
+          "oklch(62% 0.16 124)",
+          "oklch(74% 0.18 124)",
+          "#afd93a",
+          "#c6eb5a",
+          "#eaf7c4"
+        ]
+      },
+      "accent-soft": {
+        "role": "secondary",
+        "displayName": "Lime Wash",
+        "canonical": "#eaf7c4",
+        "tonalRamp": [
+          "oklch(20% 0.05 124)",
+          "oklch(34% 0.09 124)",
+          "oklch(48% 0.13 124)",
+          "oklch(62% 0.16 124)",
+          "oklch(74% 0.18 124)",
+          "#afd93a",
+          "#c6eb5a",
+          "#eaf7c4"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Tomato Red",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "oklch(18% 0.06 30)",
+          "oklch(30% 0.11 30)",
+          "oklch(40% 0.15 30)",
+          "#b42318",
+          "oklch(62% 0.16 30)",
+          "oklch(75% 0.11 29)",
+          "oklch(87% 0.055 27)",
+          "#fdecea"
+        ]
+      },
+      "danger-soft": {
+        "role": "tertiary",
+        "displayName": "Tomato Wash",
+        "canonical": "#fdecea",
+        "tonalRamp": [
+          "oklch(18% 0.06 30)",
+          "oklch(30% 0.11 30)",
+          "oklch(40% 0.15 30)",
+          "#b42318",
+          "oklch(62% 0.16 30)",
+          "oklch(75% 0.11 29)",
+          "oklch(87% 0.055 27)",
+          "#fdecea"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Burnt Amber",
+        "canonical": "#7a5200",
+        "tonalRamp": [
+          "oklch(18% 0.04 76)",
+          "oklch(30% 0.065 76)",
+          "oklch(39% 0.085 76)",
+          "#7a5200",
+          "oklch(60% 0.11 80)",
+          "oklch(74% 0.10 84)",
+          "oklch(87% 0.07 88)",
+          "#fff4d6"
+        ]
+      },
+      "warn-soft": {
+        "role": "tertiary",
+        "displayName": "Butter Wash",
+        "canonical": "#fff4d6",
+        "tonalRamp": [
+          "oklch(18% 0.04 76)",
+          "oklch(30% 0.065 76)",
+          "oklch(39% 0.085 76)",
+          "#7a5200",
+          "oklch(60% 0.11 80)",
+          "oklch(74% 0.10 84)",
+          "oklch(87% 0.07 88)",
+          "#fff4d6"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Page White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.02 163)",
+          "#13241c",
+          "oklch(37% 0.027 163)",
+          "#55665d",
+          "oklch(63% 0.02 160)",
+          "oklch(77% 0.016 150)",
+          "#e2e6dd",
+          "#ffffff"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Forest Ink",
+        "canonical": "#13241c",
+        "tonalRamp": [
+          "oklch(15% 0.02 163)",
+          "#13241c",
+          "oklch(37% 0.027 163)",
+          "#55665d",
+          "oklch(63% 0.02 160)",
+          "oklch(77% 0.016 150)",
+          "#e2e6dd",
+          "oklch(97% 0.006 126)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Lichen Grey",
+        "canonical": "#55665d",
+        "tonalRamp": [
+          "oklch(15% 0.02 163)",
+          "#13241c",
+          "oklch(37% 0.027 163)",
+          "#55665d",
+          "oklch(63% 0.02 160)",
+          "oklch(77% 0.016 150)",
+          "#e2e6dd",
+          "oklch(97% 0.006 126)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Parchment Hairline",
+        "canonical": "#e2e6dd",
+        "tonalRamp": [
+          "oklch(15% 0.02 163)",
+          "#13241c",
+          "oklch(37% 0.027 163)",
+          "#55665d",
+          "oklch(63% 0.02 160)",
+          "oklch(77% 0.016 150)",
+          "#e2e6dd",
+          "oklch(97% 0.006 126)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The title of the dish on the week page; 1.875rem below 640 px."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles of the inherited pages; 1.5rem below 640 px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section and dialog headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and form controls; reason and description capped at 65ch."
+      },
+      "label-lg": {
+        "displayName": "Label large",
+        "purpose": "Default buttons, top navigation, the day line under the dish title."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form labels, muted headings over figures, small buttons, meta lines."
+      },
+      "label-sm": {
+        "displayName": "Label small",
+        "purpose": "Badges and counts; tab bar labels at weight 600."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Time, price, energy and protein of a dish, set with tabular-nums."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+        "purpose": "The modal dialog, above a backdrop of rgb(10 32 24 / 0.55) with a 2px blur."
+      },
+      {
+        "name": "toast",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "The toast pill above the content."
+      },
+      {
+        "name": "knob",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+        "purpose": "The toggle knob and a remove button sitting on an imported photo."
+      },
+      {
+        "name": "shadow-card",
+        "value": "0 1px 2px rgb(19 36 28 / 0.05), 0 8px 24px -12px rgb(19 36 28 / 0.18)",
+        "purpose": "Declared as --shadow-card; used only on selected onboarding tiles, not on .card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-colors",
+        "value": "background-color, color, border-color 150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Hover, press and selection on buttons, chips, navigation and rows."
+      },
+      {
+        "name": "fade-up",
+        "value": "fade-up 0.35s ease-out both (opacity 0 to 1, translateY 8px to 0)",
+        "purpose": "Entrance of toasts and onboarding steps."
+      },
+      {
+        "name": "image-fade",
+        "value": "opacity 500ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "A recipe picture fading in over its placeholder ground."
+      },
+      {
+        "name": "progress-width",
+        "value": "width 300ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "The onboarding progress bar."
+      },
+      {
+        "name": "steam",
+        "value": "steam 2.2s ease-in-out infinite",
+        "purpose": "Steam over the pot on the planning screen."
+      },
+      {
+        "name": "wobble",
+        "value": "wobble 1.6s ease-in-out infinite",
+        "purpose": "The pot lid on the planning screen."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation-duration 0.01ms, one iteration; transition-duration 0.01ms",
+        "purpose": "Applied to everything under prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "low-landscape",
+        "value": "(min-width: 1024px) and (max-height: 899px)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The next step of a view, one per group of actions: \"Jetzt kochen\", \"Woche planen\", \"Weiter\".",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 3 14 9-14 9V3z\"/></svg>Jetzt kochen</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:0.5rem;min-height:3rem;padding:0 1.25rem;border:0;border-radius:9999px;background:var(--color-accent,#c6eb5a);color:var(--color-forest-950,#0a2018);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:1rem;font-weight:600;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1);user-select:none}.ds-btn-primary:hover{background:var(--color-accent-strong,#afd93a)}.ds-btn-primary:active{background:var(--color-accent-strong,#afd93a)}.ds-btn-primary:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}.ds-btn-primary:disabled{opacity:.5;cursor:not-allowed}"
+    },
+    {
+      "name": "Dark Button (small)",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "A commitment that is not the lime next step: \"Plan bestätigen\" in the week header.",
+      "html": "<button class=\"ds-btn-dark\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Plan best&auml;tigen</button>",
+      "css": ".ds-btn-dark{display:inline-flex;align-items:center;justify-content:center;gap:0.375rem;min-height:2.75rem;padding:0 0.875rem;border:0;border-radius:9999px;background:var(--color-forest-900,#12372a);color:#fff;font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:0.875rem;font-weight:600;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1);user-select:none}.ds-btn-dark:hover{background:var(--color-forest-800,#1a4a39)}.ds-btn-dark:active{background:var(--color-forest-950,#0a2018)}.ds-btn-dark:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}.ds-btn-dark:disabled{opacity:.5;cursor:not-allowed}"
+    },
+    {
+      "name": "Secondary Button (small)",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default control: a white pill with a hairline. Shown as the action row beside the lime button.",
+      "html": "<div class=\"ds-btn-row\"><button class=\"ds-btn-secondary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Gekocht</button><button class=\"ds-btn-secondary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3\"/></svg>Tauschen</button><button class=\"ds-btn-secondary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4\"/></svg>Sperren</button></div>",
+      "css": ".ds-btn-row{display:flex;flex-wrap:wrap;gap:0.5rem}.ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:0.375rem;min-height:2.75rem;padding:0 0.875rem;border:1px solid var(--color-line,#e2e6dd);border-radius:9999px;background:#fff;color:var(--color-ink,#13241c);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:0.875rem;font-weight:600;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1);user-select:none}.ds-btn-secondary:hover{background:var(--color-forest-50,#eef4f0)}.ds-btn-secondary:active{background:var(--color-forest-100,#dde9e2)}.ds-btn-secondary:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}.ds-btn-secondary:disabled{opacity:.5;cursor:not-allowed}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Toggle for preferences and filters. Selected is forest green with a lime tick.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip\" type=\"button\" aria-pressed=\"false\">Vegetarisch</button><button class=\"ds-chip\" type=\"button\" aria-pressed=\"true\"><span class=\"ds-chip-tick\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></span>Mehr Protein</button></div>",
+      "css": ".ds-chip-row{display:flex;flex-wrap:wrap;gap:0.5rem}.ds-chip{display:inline-flex;align-items:center;gap:0.5rem;min-height:2.75rem;padding:0 1rem;border:1px solid var(--color-line,#e2e6dd);border-radius:9999px;background:#fff;color:var(--color-ink,#13241c);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:0.95rem;font-weight:600;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1)}.ds-chip:hover{background:var(--color-forest-50,#eef4f0)}.ds-chip[aria-pressed=true]{border:0;background:var(--color-forest-900,#12372a);color:#fff}.ds-chip-tick{display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;border-radius:9999px;background:var(--color-accent,#c6eb5a);color:var(--color-forest-950,#0a2018)}.ds-chip:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}.ds-chip:disabled{opacity:.5}"
+    },
+    {
+      "name": "Badges",
+      "kind": "chip",
+      "refersTo": "badge-neutral",
+      "description": "Status and origin marks in four tones: neutral, dark, accent, warn.",
+      "html": "<div class=\"ds-badge-row\"><span class=\"ds-badge ds-badge-neutral\">KptnCook</span><span class=\"ds-badge ds-badge-dark\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" style=\"fill:currentColor\"><path d=\"m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z\"/></svg>Favorit &middot; KptnCook</span><span class=\"ds-badge ds-badge-accent\"><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z\"/></svg>Neu f&uuml;r euch</span><span class=\"ds-badge ds-badge-warn\">Reste vom Vortag</span></div>",
+      "css": ".ds-badge-row{display:flex;flex-wrap:wrap;gap:0.375rem}.ds-badge{display:inline-flex;align-items:center;gap:0.25rem;padding:0.25rem 0.625rem;border-radius:9999px;font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:0.75rem;line-height:1rem;font-weight:700;white-space:nowrap}.ds-badge-neutral{background:var(--color-forest-50,#eef4f0);color:var(--color-forest-900,#12372a)}.ds-badge-dark{background:var(--color-forest-900,#12372a);color:#fff}.ds-badge-accent{background:var(--color-accent-soft,#eaf7c4);color:var(--color-forest-900,#12372a)}.ds-badge-warn{background:var(--color-warn-soft,#fff4d6);color:var(--color-warn,#7a5200)}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above a white field with a hairline; focus is the fir green outline, flush with the border.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-field-wish\">Worauf habt ihr Lust? (optional)</label><input class=\"ds-field-input\" id=\"ds-field-wish\" placeholder=\"z. B. lieber was mit Lachs\"></div>",
+      "css": ".ds-field{font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);}.ds-field-label{display:block;margin-bottom:0.375rem;font-size:0.875rem;line-height:1.25rem;font-weight:600;color:var(--color-ink,#13241c)}.ds-field-input{box-sizing:border-box;width:100%;min-height:2.75rem;padding:0.5rem 0.875rem;border:1px solid var(--color-line,#e2e6dd);border-radius:0.75rem;background:#fff;color:var(--color-ink,#13241c);font:inherit;font-size:1rem;caret-color:var(--color-forest-700,#24604a)}.ds-field-input::placeholder{color:var(--color-muted,#55665d)}.ds-field-input:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:0}"
+    },
+    {
+      "name": "Top Navigation",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "The forest green bar from 1024 px: wordmark, destinations as pills, household name. The current destination is lime.",
+      "html": "<header class=\"ds-topbar\"><span class=\"ds-topbar-logo\"><svg width=\"30\" height=\"30\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><rect width=\"32\" height=\"32\" rx=\"9\" fill=\"#C6EB5A\"/><path d=\"M8 14h16v4a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6v-4zM6 14h20M12 10V8M16 10V6M20 10V8\" fill=\"none\" stroke=\"#12372A\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>Mealprep</span><nav class=\"ds-topbar-nav\" aria-label=\"Hauptnavigation\"><a class=\"ds-topbar-link\" href=\"#\" aria-current=\"page\">Woche</a><a class=\"ds-topbar-link\" href=\"#\">Rezepte</a><a class=\"ds-topbar-link\" href=\"#\">Einkauf</a><a class=\"ds-topbar-link\" href=\"#\">Vorrat</a></nav><p class=\"ds-topbar-home\">Familie Dahlmann</p></header>",
+      "css": ".ds-topbar{display:flex;align-items:center;gap:1.5rem;height:3.75rem;padding:0 1.25rem;background:var(--color-forest-900,#12372a);color:#fff;font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);}.ds-topbar-logo{display:inline-flex;align-items:center;gap:0.5rem;font-size:1.25rem;font-weight:800;letter-spacing:-0.025em}.ds-topbar-nav{display:flex;align-items:center;gap:0.25rem}.ds-topbar-link{display:flex;align-items:center;min-height:2.75rem;padding:0 1rem;border-radius:9999px;color:var(--color-forest-50,#eef4f0);font-weight:600;text-decoration:none;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1),color 150ms cubic-bezier(0.4,0,0.2,1)}.ds-topbar-link:hover{background:var(--color-forest-800,#1a4a39)}.ds-topbar-link[aria-current=page],.ds-topbar-link[aria-current=page]:hover{background:var(--color-accent,#c6eb5a);color:var(--color-forest-950,#0a2018)}.ds-topbar-home{margin:0 0 0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.875rem;color:var(--color-forest-200,#c4d9cd)}.ds-topbar-link:focus-visible{outline:3px solid var(--color-accent,#c6eb5a);outline-offset:2px}"
+    },
+    {
+      "name": "Week Column Rows",
+      "kind": "custom",
+      "refersTo": "week-row",
+      "description": "The week as a contents list on pale green. The row of the dish shown beside it is forest green.",
+      "html": "<aside class=\"ds-week\" aria-label=\"Die Woche\"><h2 class=\"ds-week-heading\">Die Woche</h2><ol class=\"ds-week-list\"><li><button class=\"ds-week-row\" type=\"button\"><span class=\"ds-week-thumb\" style=\"background:#FBE7C6\"></span><span class=\"ds-week-text\"><span class=\"ds-week-meta\">Di 1. &middot; 25 Min &middot; ca. 14,47 &euro;</span><span class=\"ds-week-title\">Puten-Gem&uuml;se-Pfanne mit Mie-Nudeln</span></span><span class=\"ds-week-state\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4\"/></svg></span></button></li><li><button class=\"ds-week-row\" type=\"button\" aria-current=\"true\"><span class=\"ds-week-thumb\" style=\"background:#CFE9F5\"></span><span class=\"ds-week-text\"><span class=\"ds-week-meta\">Mi 2. &middot; 45 Min &middot; ca. 18,76 &euro;</span><span class=\"ds-week-title\">Ofenblech mit Lachs, Lauch, Erbsen und Gnocchi</span></span><span class=\"ds-week-state\"></span></button></li><li><button class=\"ds-week-row\" type=\"button\"><span class=\"ds-week-thumb\" style=\"background:#FBD9B5\"></span><span class=\"ds-week-text\"><span class=\"ds-week-meta\">Do 3. &middot; 45 Min &middot; ca. 11,23 &euro;</span><span class=\"ds-week-title\">Kartoffelsuppe mit Wiener W&uuml;rstchen</span></span><span class=\"ds-week-state\"></span></button></li></ol></aside>",
+      "css": ".ds-week{max-width:24.75rem;padding:0.5rem 1rem 0.75rem;background:var(--color-forest-50,#eef4f0);color:var(--color-ink,#13241c);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);}.ds-week-heading{margin:0;padding:0.5rem 0 0.5rem 0.5rem;font-size:1.25rem;line-height:1.75rem;font-weight:800;letter-spacing:-0.025em}.ds-week-list{display:flex;flex-direction:column;gap:0.125rem;margin:0;padding:0;list-style:none}.ds-week-row{display:grid;grid-template-columns:4rem minmax(0,1fr) auto;align-items:center;column-gap:0.75rem;width:100%;min-height:3.5rem;padding:0.25rem 0.5rem;border:0;border-radius:0.75rem;background:transparent;color:inherit;font:inherit;text-align:left;transition:background-color 150ms cubic-bezier(0.4,0,0.2,1),color 150ms cubic-bezier(0.4,0,0.2,1)}.ds-week-row:hover{background:var(--color-forest-100,#dde9e2)}.ds-week-row[aria-current=true]{background:var(--color-forest-900,#12372a);color:#fff}.ds-week-thumb{display:block;width:4rem;height:2.75rem;border-radius:0.5rem}.ds-week-text{min-width:0}.ds-week-meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.875rem;line-height:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--color-muted,#55665d)}.ds-week-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;line-height:1.25}.ds-week-state{display:inline-flex;color:var(--color-muted,#55665d)}.ds-week-row[aria-current=true] .ds-week-meta,.ds-week-row[aria-current=true] .ds-week-state{color:var(--color-forest-100,#dde9e2)}.ds-week-row:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}"
+    },
+    {
+      "name": "Dish Facts",
+      "kind": "custom",
+      "refersTo": "icon-button",
+      "description": "The facts of the chosen dish between two hairlines: muted label over a bold tabular figure, portions as a stepper.",
+      "html": "<dl class=\"ds-facts\"><div><dt>Zeit</dt><dd>45 Min</dd></div><div><dt>Portionen</dt><dd class=\"ds-facts-stepper\"><button class=\"ds-facts-step\" type=\"button\" aria-label=\"Portionen verringern\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/></svg></button><output>2,5</output><button class=\"ds-facts-step\" type=\"button\" aria-label=\"Portionen erh&ouml;hen\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg></button></dd></div><div><dt>Preis</dt><dd>ca. 18,76 &euro;</dd></div><div><dt>Energie je Portion</dt><dd>ca. 889 kcal</dd></div><div><dt>Eiwei&szlig;</dt><dd>42 g</dd></div></dl>",
+      "css": ".ds-facts{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0.75rem 1.75rem;margin:0;padding:0.75rem 0;border-top:1px solid var(--color-line,#e2e6dd);border-bottom:1px solid var(--color-line,#e2e6dd);color:var(--color-ink,#13241c);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);}.ds-facts dt{font-size:0.875rem;line-height:1.25rem;color:var(--color-muted,#55665d)}.ds-facts dd{margin:0;font-size:1.25rem;line-height:1.75rem;font-weight:700;font-variant-numeric:tabular-nums}.ds-facts .ds-facts-stepper{display:inline-flex;align-items:center;gap:0.25rem}.ds-facts-stepper output{min-width:3rem;text-align:center;font-size:1.125rem}.ds-facts-step{display:inline-flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;border:1px solid var(--color-line,#e2e6dd);border-radius:9999px;background:#fff;color:var(--color-forest-900,#12372a);transition:background-color 150ms cubic-bezier(0.4,0,0.2,1)}.ds-facts-step:hover{background:var(--color-forest-100,#dde9e2)}.ds-facts-step:focus-visible{outline:3px solid var(--color-forest-700,#24604a);outline-offset:2px}.ds-facts-step:disabled{opacity:.4;cursor:not-allowed}"
+    },
+    {
+      "name": "Notice (info)",
+      "kind": "custom",
+      "refersTo": "notice-info",
+      "description": "Inline message in a tinted box with a leading icon. Tones: info, warn, error, success.",
+      "html": "<div class=\"ds-notice\" role=\"status\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16v-4M12 8h.01\"/></svg><div class=\"ds-notice-body\">Ersetzt &bdquo;Kartoffelsuppe mit Wiener W&uuml;rstchen&ldquo;.</div></div>",
+      "css": ".ds-notice{display:flex;align-items:flex-start;gap:0.75rem;padding:0.75rem 1rem;border:1px solid var(--color-forest-100,#dde9e2);border-radius:1rem;background:var(--color-forest-50,#eef4f0);color:var(--color-forest-900,#12372a);font-family:var(--font-sans,'Gabarito',ui-sans-serif,system-ui,sans-serif);font-size:0.95rem;line-height:1.5}.ds-notice svg{flex-shrink:0;margin-top:0.125rem}.ds-notice-body{min-width:0;flex:1}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cookbook Page with a Contents Column",
+    "overview": "Mealprep looks like an open cookbook that knows what day it is. The page is white, a forest green bar runs across the top, and the food carries the screen: one photo edge to edge, one title in heavy type, the facts between two hairlines. Beside it a pale green column lists the week like a table of contents. Controls stay quiet, white pills with a hairline, until one of them is the next step, and that one is lime.\n\nThe system is flat and bright on purpose. It is read on an iPad standing on the kitchen counter, from arm's length, with wet hands: text is large, numbers line up, every control is at least 44 px high, and hover only tints a ground or underlines a link. Depth comes from ground colour (white, pale green, forest) and hairlines; shadows are kept for things that float above the page.\n\nThis file records the build as of 2026-12-06. The app shell and the week page (\"Woche\") were redesigned and are the reference for the world. Recipes, shopping, pantry, fitness, settings and onboarding inherit the shell, the tokens and the shared components but were not individually redesigned: they still lay out as bordered white cards in a centred column. Three full-screen dark surfaces exist: PIN login and the \"Wir planen deine Woche\" screen on forest green, cook mode on the darkest forest.",
+    "keyCharacteristics": [
+      "Three grounds: white page, forest green top bar, pale green side column.",
+      "One typeface, Gabarito, served from the app itself; weight does the work of hierarchy.",
+      "Lime is a signal: a fill that carries dark text, never text or a line on white.",
+      "Pills for actions, filters and status; rounded rectangles for things that hold content; a square-cornered, full-bleed photo for the dish.",
+      "Hairlines and ground colour instead of shadows.",
+      "Every control is at least 44 px high.",
+      "Tabular figures for minutes, prices, kcal and portions."
+    ],
+    "rules": [
+      {
+        "name": "The Lime Signal Rule",
+        "body": "Lime is a fill that says \"act here\", \"you are here\", \"done\" or \"this many\": the primary button, the current destination, the tick, the count. It always carries Night Forest text. It is never text, icon or line on white or pale green; as text it appears only on forest grounds.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Lime Button Rule",
+        "body": "In a group of actions at most one is lime, and it is the next step. Its neighbours are white pills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Forest Selection Rule",
+        "body": "A chosen item in a set is filled Forest Green with white text: the selected chip, the chosen week row, the active icon button. Navigation is the one exception, where the current destination is lime.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Gabarito is the only typeface. Weight carries the hierarchy: 400 reads, 600 labels and acts, 700 heads and counts, 800 is reserved for the dish title, \"Die Woche\" and the wordmark.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Numbers that are compared or that change in place (minutes, prices, kcal, grams, portions, counts, timers) are set with `tabular-nums`, so they do not jump.",
+        "section": "typography"
+      },
+      {
+        "name": "The 44 Rule",
+        "body": "Every control is at least 2.75rem (44 px) high: small buttons, icon buttons, chips, inputs and list rows at 44 px, default buttons at 48 px, large buttons and week rows at 56 px.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Page Rule",
+        "body": "Whatever sits in the page flow is flat; grounds and hairlines separate it. A shadow means \"this floats above the page\".",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the forest green and lime family; it is a binding project commitment (CLAUDE.md §6.4).",
+      "Do follow The Lime Signal Rule and The One Lime Button Rule: one Lime pill per group of actions, with Night Forest text on it.",
+      "Do mark a chosen chip, row or icon button with a Forest Green fill and white text.",
+      "Do set every control at least 2.75rem (44 px) high and give icon-only controls an accessible name.",
+      "Do set minutes, prices, kcal, portions and counts in tabular figures.",
+      "Do separate surfaces with a ground colour or a 1 px hairline (`line` on white, `forest-200` on pale green).",
+      "Do use the shared components in `src/web/components/ui.tsx` and the icons in `icons.tsx` before writing a new control.",
+      "Do keep the focus outline 3 px solid with 2 px offset: Fir Green on light grounds, Lime on forest grounds as in the top bar and cook mode.",
+      "Do size controls with a minimum height, not a fixed one, so German labels can wrap; long dish titles clamp to two lines in a row."
+    ],
+    "donts": [
+      "Don't use Lime as text, icon or line on white or pale green; its contrast there is 1.36:1.",
+      "Don't add a second typeface, and don't load fonts from a font host; Gabarito is served from the app.",
+      "Don't put a shadow on cards, rows, bars or the dish photo. Shadows are for the dialog, the toast and the knob.",
+      "Don't frame, round or shade the dish photo on the week page.",
+      "Don't recolour or redraw the supermarket logos.",
+      "Don't make anything essential depend on hover; hover only tints a ground or underlines a link.",
+      "Don't colour controls, text or surfaces from Tailwind's default palette; interface colour comes from the tokens. Photos, the ten placeholder grounds and the store logos bring their own colours.",
+      "Don't drop below 1rem for text in inputs, selects and textareas."
+    ]
+  }
+}

@@ -1,5 +1,23 @@
 @import 'tailwindcss';
 
+/* Gabarito (SIL OFL 1.1, see assets/fonts/OFL.txt), served from the app itself: works offline, nothing is fetched from a font host. */
+@font-face {
+  font-family: 'Gabarito';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../assets/fonts/gabarito-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Gabarito';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../assets/fonts/gabarito-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
   --color-forest-950: #0a2018;
   --color-forest-900: #12372a;
@@ -12,7 +30,6 @@
   --color-accent: #c6eb5a;
   --color-accent-strong: #afd93a;
   --color-accent-soft: #eaf7c4;
-  --color-cream: #f6f7f1;
   --color-ink: #13241c;
   --color-muted: #55665d;
   --color-line: #e2e6dd;
@@ -21,19 +38,21 @@
   --color-warn-soft: #fff4d6;
   --color-warn: #7a5200;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Gabarito', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
-  --radius-card: 1.25rem;
+  --radius-card: 1rem;
   --shadow-card: 0 1px 2px rgb(19 36 28 / 0.05), 0 8px 24px -12px rgb(19 36 28 / 0.18);
 }
 
 @layer base {
   html {
+    scrollbar-color: var(--color-forest-200) transparent;
+    scrollbar-width: thin;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-cream text-ink font-sans antialiased;
+    @apply text-ink bg-white font-sans antialiased;
     min-height: 100dvh;
   }
   h1,
@@ -60,6 +79,14 @@
   textarea {
     font-size: 1rem; /* prevents iOS zoom on focus */
   }
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-forest-950);
+  }
+  input,
+  textarea {
+    caret-color: var(--color-forest-700);
+  }
   dialog::backdrop {
     background: rgb(10 32 24 / 0.55);
     backdrop-filter: blur(2px);
@@ -75,7 +102,7 @@
 
 @layer components {
   .input {
-    @apply border-line text-ink placeholder:text-muted/70 min-h-11 w-full rounded-xl border bg-white px-3.5 py-2;
+    @apply border-line text-ink placeholder:text-muted min-h-11 w-full rounded-xl border bg-white px-3.5 py-2;
   }
   .input:focus-visible {
     outline-offset: 0;
@@ -84,13 +111,13 @@
     @apply text-ink mb-1.5 block text-sm font-semibold;
   }
   .card {
-    @apply rounded-(--radius-card) border-line border bg-white shadow-(--shadow-card);
+    @apply rounded-(--radius-card) border-line border bg-white;
   }
   .page {
     @apply mx-auto w-full max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:pb-10;
   }
   .section-title {
-    @apply text-muted text-xs font-bold tracking-wider uppercase;
+    @apply text-muted text-sm font-semibold;
   }
 }
 

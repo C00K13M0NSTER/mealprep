@@ -267,7 +267,7 @@ export function RecipesPage() {
           {isLibrary || filtersActive ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {isLibrary ? (
-                <Chip selected={favorite} onToggle={() => setParam('favoriten', favorite ? null : '1')} emoji="⭐">
+                <Chip selected={favorite} onToggle={() => setParam('favoriten', favorite ? null : '1')} icon="star">
                   Nur Favoriten
                 </Chip>
               ) : null}

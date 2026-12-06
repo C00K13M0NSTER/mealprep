@@ -143,7 +143,7 @@ function PantryEditor({ catalog, savedIds }: { catalog: CatalogItemDto[]; savedI
 
   return (
     <>
-      <div className="bg-cream/95 sticky top-0 z-10 -mx-4 mb-4 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="bg-white/95 sticky top-0 z-10 -mx-4 mb-4 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="relative min-w-0 flex-1 basis-64">
             <label htmlFor={searchId} className="sr-only">

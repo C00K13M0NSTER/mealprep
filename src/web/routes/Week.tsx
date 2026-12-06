@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { addDays, formatDayMonth, weekdayIndex } from '../../shared/dates';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { addDays, formatDayMonth, todayIso, weekdayIndex, weekStartOf } from '../../shared/dates';
 import { SLOTS, STORES, WEEKDAYS, labelOf, type SlotKey } from '../../shared/domain';
 import { StoreLogo } from '../components/stores';
 import type { PlanDto, PlanEntryDto, SwapAlternativeDto } from '../../shared/types';
 import { formatCents } from '../../shared/units';
 import { Icon } from '../components/icons';
-import { OriginBadge, RecipeCard, RecipeImage, RecipeMeta } from '../components/recipe';
+import { OriginBadge, RecipeCard, RecipeImage } from '../components/recipe';
 import {
   Badge,
   Button,
@@ -18,7 +18,6 @@ import {
   Modal,
   Notice,
   PageLoader,
-  ProgressRing,
   Spinner,
   Stepper,
   useToast,
@@ -33,7 +32,7 @@ type PlanResult = { plan: PlanDto };
 
 export function WeekPage() {
   const params = useParams();
-  const weekStart = isWeekStart(params.weekStart) ? params.weekStart : defaultPlanWeek();
+  const weekStart = isWeekStart(params.weekStart) ? params.weekStart : weekStartOf(todayIso());
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -47,6 +46,8 @@ export function WeekPage() {
   const [cookedEntry, setCookedEntry] = useState<PlanEntryDto | null>(null);
   const [addTarget, setAddTarget] = useState<{ date: string; slot: SlotKey } | null>(null);
   const [confirmReplan, setConfirmReplan] = useState(false);
+  const [search, setSearch] = useSearchParams();
+  const [pickedEntry, setPickedEntry] = useState<string | null>(null);
 
   // ---- debounced Bring! auto-sync for confirmed plans
   const syncTimer = useRef<number | null>(null);
@@ -121,45 +122,82 @@ export function WeekPage() {
   const stateNotices = (location.state as { notices?: string[] } | null)?.notices ?? [];
   const notices = [...new Set([...(plan?.notices ?? []), ...stateNotices])];
 
-  // Days to show: configured cook days plus any day that already has a dish.
+  // Opened without a week in the address, the page shows this week, so that today's dish is on it.
+  // A week nobody has planned gives way to the week people plan next.
+  const unplanned = planQuery.isSuccess && !planQuery.data.plan;
+  const redirecting = !isWeekStart(params.weekStart) && unplanned && defaultPlanWeek() !== weekStart;
+  useEffect(() => {
+    if (redirecting) navigate(`/woche/${defaultPlanWeek()}`, { replace: true });
+  }, [redirecting, navigate]);
+
   const cookDays = settings.data?.cookDays ?? [];
   const slotsOf = (day: number): SlotKey[] => {
     const configured = settings.data?.mealSlots[String(day)];
     return configured && configured.length ? configured : ['dinner'];
   };
-  const days = Array.from({ length: 7 }, (_, day) => {
+  const days: DayInfo[] = Array.from({ length: 7 }, (_, day) => {
     const date = addDays(weekStart, day);
     const entries = (plan?.entries ?? []).filter((e) => e.date === date);
     const openSlots = cookDays.includes(day) ? slotsOf(day).filter((slot) => !entries.some((e) => e.slot === slot)) : [];
-    return { day, date, entries, openSlots };
-  }).filter((d) => d.entries.length || d.openSlots.length);
+    return { day, date, entries, openSlots, cookDay: cookDays.includes(day), severalSlots: slotsOf(day).length > 1 };
+  });
+
+  // ---- the day on the left: kept in the address, so coming back from a recipe lands where you left
+  const today = todayIso();
+  const hasToday = weekStartOf(today) === weekStart;
+  // Without a choice: today, or on a day off the next day that has a dish.
+  const todayInfo = hasToday ? days.find((d) => d.date === today) : undefined;
+  const upcoming = todayInfo && !todayInfo.entries.length && !todayInfo.cookDay ? days.find((d) => d.date > today && d.entries.length) : undefined;
+  const selected =
+    days.find((d) => d.date === search.get('tag')) ?? upcoming ?? todayInfo ?? days.find((d) => d.entries.length) ?? days[0]!;
+  const shownEntry = selected.entries.find((e) => e.id === pickedEntry) ?? mainEntry(selected.entries);
+  const nextDish = days.find((d) => d.date > selected.date && d.entries.length);
+  const dish = useRef<HTMLDivElement>(null);
+  const select = (date: string, entryId: string | null) => {
+    setPickedEntry(entryId);
+    setSearch({ tag: date }, { replace: true, state: location.state });
+    // On phones the dish sits above the week list: bring it back into view.
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      dish.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    }
+  };
+
+  const tool =
+    'border-line hover:bg-forest-50 inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-white px-3.5 text-sm font-semibold';
 
   return (
-    <div className="page">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="pb-24 md:flex md:min-h-dvh md:flex-col md:pb-16 lg:mx-auto lg:h-[calc(100dvh-3.75rem)] lg:min-h-0 lg:max-w-[94rem] lg:overflow-hidden lg:pb-0">
+      <header className="flex flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
         <h1 className="sr-only">Wochenplan</h1>
         <WeekNav weekStart={weekStart} onChange={(week) => navigate(`/woche/${week}`)} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {plan ? (
             <>
               <Button size="sm" icon="refresh" onClick={() => setConfirmReplan(true)}>
-                Planen
+                <span className="max-sm:sr-only">Planen</span>
               </Button>
-              <Link
-                to={`/woche/${weekStart}/vorkochen`}
-                className="border-line hover:bg-forest-50 inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-white px-3.5 text-sm font-semibold"
-              >
-                <Icon name="pot" size={16} /> Vorkochen
+              <Link to={`/woche/${weekStart}/vorkochen`} className={tool}>
+                <Icon name="pot" size={16} /> <span className="max-sm:sr-only">Vorkochen</span>
               </Link>
+              {plan.status === 'draft' ? (
+                <Button
+                  variant="dark"
+                  size="sm"
+                  icon="check"
+                  onClick={() => confirm.mutate()}
+                  loading={confirm.isPending}
+                  disabled={!plan.entries.length}
+                >
+                  Plan bestätigen
+                </Button>
+              ) : null}
             </>
           ) : null}
-          <Link
-            to={`/einkauf/${weekStart}`}
-            className="bg-forest-900 hover:bg-forest-800 inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold text-white"
-          >
-            <Icon name="cart" size={16} /> Einkaufsliste
+          <Link to={`/einkauf/${weekStart}`} className={tool}>
+            <Icon name="cart" size={16} /> <span className="max-sm:sr-only">Einkaufsliste</span>
             {plan && plan.shoppingCount > 0 ? (
-              <span className="bg-accent text-forest-950 rounded-full px-2 py-0.5 text-xs font-bold">
+              <span className="bg-forest-100 text-forest-900 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums">
                 {plan.shoppingCount}
                 <span className="sr-only"> offene Artikel</span>
               </span>
@@ -168,34 +206,35 @@ export function WeekPage() {
         </div>
       </header>
 
-      {planQuery.isPending ? (
+      {planQuery.isPending || redirecting ? (
         <PageLoader label="Wochenplan wird geladen …" />
       ) : planQuery.isError ? (
-        <Notice tone="error">{errorMessage(planQuery.error)}</Notice>
+        <div className="px-4 sm:px-6">
+          <Notice tone="error">{errorMessage(planQuery.error)}</Notice>
+        </div>
       ) : !plan ? (
-        <EmptyState
-          emoji="🗓️"
-          title="Für diese Woche gibt es noch keinen Plan"
-          action={
-            <div className="flex flex-wrap justify-center gap-3">
-              <Button variant="primary" size="lg" icon="sparkle" onClick={() => navigate(`/planen/${weekStart}`)}>
-                Woche planen
-              </Button>
-              <Button size="lg" icon="plus" onClick={() => setAddTarget({ date: weekStart, slot: 'dinner' })}>
-                Selbst zusammenstellen
-              </Button>
-            </div>
-          }
-        >
-          Wir mischen eure Favoriten mit neuen Vorschlägen – passend zu Vorlieben, Kochtagen und Budget. Oder ihr wählt jedes Gericht
-          selbst aus.
-        </EmptyState>
+        <div className="px-4 sm:px-6">
+          <EmptyState
+            title="Für diese Woche gibt es noch keinen Plan"
+            action={
+              <div className="flex flex-wrap justify-center gap-3">
+                <Button variant="primary" size="lg" icon="sparkle" onClick={() => navigate(`/planen/${weekStart}`)}>
+                  Woche planen
+                </Button>
+                <Button size="lg" icon="plus" onClick={() => setAddTarget({ date: weekStart, slot: 'dinner' })}>
+                  Selbst zusammenstellen
+                </Button>
+              </div>
+            }
+          >
+            Wir mischen eure Favoriten mit neuen Vorschlägen – passend zu Vorlieben, Kochtagen und Budget. Oder ihr wählt jedes
+            Gericht selbst aus.
+          </EmptyState>
+        </div>
       ) : (
         <>
-          <StatsBar plan={plan} weekStart={weekStart} onConfirm={() => confirm.mutate()} confirming={confirm.isPending} />
-
           {notices.length ? (
-            <div className="mb-5 flex flex-col gap-2">
+            <div className="flex flex-col gap-2 px-4 pb-2.5 sm:px-6">
               {notices.map((notice) => (
                 <Notice key={notice} tone="warn">
                   {notice}
@@ -204,49 +243,47 @@ export function WeekPage() {
             </div>
           ) : null}
 
-          <ol className="flex flex-col gap-5">
-            {days.map(({ day, date, entries, openSlots }) => (
-              <li key={date} className="grid gap-3 md:grid-cols-[7rem_1fr]">
-                <div className="flex items-baseline gap-2 md:flex-col md:gap-0 md:pt-3">
-                  <h2 className="text-lg">{WEEKDAYS[day]}</h2>
-                  <span className="text-muted text-sm">{formatDayMonth(date)}</span>
-                </div>
-                <div className="flex flex-col gap-3">
-                  {entries.map((entry) => (
-                    <EntryCard
-                      key={entry.id}
-                      entry={entry}
-                      showSlot={slotsOf(day).length > 1 || entry.slot !== 'dinner'}
-                      busy={
-                        (patchEntry.isPending && patchEntry.variables?.id === entry.id) ||
-                        (removeEntry.isPending && removeEntry.variables === entry.id)
-                      }
-                      onSwap={() => setSwapEntry(entry)}
-                      onCooked={() => setCookedEntry(entry)}
-                      onLock={() => patchEntry.mutate({ id: entry.id, values: { locked: !entry.locked } })}
-                      onServings={(servings) => patchEntry.mutate({ id: entry.id, values: { servings } })}
-                      onRemove={() => removeEntry.mutate(entry.id)}
-                    />
-                  ))}
-                  {openSlots.map((slot) => (
-                    <button
-                      key={slot}
-                      type="button"
-                      onClick={() => setAddTarget({ date, slot })}
-                      className="border-forest-200 text-forest-800 hover:bg-forest-50 flex min-h-16 items-center justify-center gap-2 rounded-(--radius-card) border-2 border-dashed font-semibold"
-                    >
-                      <Icon name="plus" /> {labelOf(SLOTS, slot)} hinzufügen
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-6 flex justify-center">
-            <Button icon="plus" onClick={() => setAddTarget({ date: weekStart, slot: 'dinner' })}>
-              Gericht an einem anderen Tag hinzufügen
-            </Button>
+          <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_19rem] lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_24.75rem]">
+            <div ref={dish} className="flex min-w-0 scroll-mt-2 flex-col lg:min-h-0">
+              {shownEntry ? (
+                <DishPanel
+                  key={shownEntry.id}
+                  day={selected}
+                  entry={shownEntry}
+                  isToday={selected.date === today}
+                  busy={
+                    (patchEntry.isPending && patchEntry.variables?.id === shownEntry.id) ||
+                    (removeEntry.isPending && removeEntry.variables === shownEntry.id)
+                  }
+                  onSwap={() => setSwapEntry(shownEntry)}
+                  onCooked={() => setCookedEntry(shownEntry)}
+                  onLock={() => patchEntry.mutate({ id: shownEntry.id, values: { locked: !shownEntry.locked } })}
+                  onServings={(servings) => patchEntry.mutate({ id: shownEntry.id, values: { servings } })}
+                  onRemove={() => removeEntry.mutate(shownEntry.id)}
+                />
+              ) : (
+                <EmptyDay
+                  day={selected}
+                  isToday={selected.date === today}
+                  onAdd={(slot) => setAddTarget({ date: selected.date, slot })}
+                  next={
+                    nextDish
+                      ? { label: `Weiter zu ${WEEKDAYS[nextDish.day]}: ${mainEntry(nextDish.entries)?.recipe.title ?? ''}`, open: () => select(nextDish.date, null) }
+                      : { label: 'Zur nächsten Woche', open: () => navigate(`/woche/${addDays(weekStart, 7)}`) }
+                  }
+                />
+              )}
+            </div>
+            <WeekColumn
+              plan={plan}
+              weekStart={weekStart}
+              days={days}
+              today={today}
+              selectedDate={selected.date}
+              shownEntryId={shownEntry?.id ?? null}
+              onSelect={select}
+              onAdd={(date, slot) => setAddTarget({ date, slot })}
+            />
           </div>
         </>
       )}
@@ -275,7 +312,7 @@ export function WeekPage() {
         </div>
         <p className="text-muted mt-3 text-sm">
           In beiden Fällen bleiben gesperrte und bereits gekochte Gerichte erhalten, die Einkaufsliste wird angepasst. Einzelne Gerichte
-          ersetzt ihr auch ohne das: an der Karte auf „Tauschen“ und dann „Selbst aussuchen“.
+          ersetzt ihr auch ohne das: beim Gericht auf „Tauschen“ und dann „Selbst aussuchen“.
         </p>
       </Modal>
 
@@ -321,100 +358,55 @@ export function WeekPage() {
   );
 }
 
-// ------------------------------------------------------------------ key figures
-function StatsBar({
-  plan,
-  weekStart,
-  onConfirm,
-  confirming,
-}: {
-  plan: PlanDto;
-  weekStart: string;
-  onConfirm: () => void;
-  confirming: boolean;
-}) {
-  const { stats } = plan;
-  const store = STORES.find((s) => s.key === plan.mainStore);
-  const over = stats.totalCostCents > stats.budgetCents;
+// ------------------------------------------------------------------ shared bits
+interface DayInfo {
+  /** 0 = Monday. */
+  day: number;
+  date: string;
+  entries: PlanEntryDto[];
+  /** Meals of a cook day that have no dish yet. */
+  openSlots: SlotKey[];
+  cookDay: boolean;
+  severalSlots: boolean;
+}
+
+const DAY_ABBR = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
+
+/** Side by side on a low screen (a tablet in landscape) the dish has room for the essentials only; the rest waits in the recipe. */
+const ROOMY = 'lg:[@media(max-height:899px)]:hidden';
+/** On a very low screen (small laptop, tablet browser with its bars) the picture and the title give way to the facts. */
+const LOW_PHOTO = 'lg:[@media(max-height:759px)]:h-[32%]';
+const LOW_HIDE = 'lg:[@media(max-height:759px)]:hidden';
+const LOW_ONE_LINE = 'lg:[@media(max-height:759px)]:line-clamp-1';
+const TITLE_BY_HEIGHT = 'lg:[@media(max-height:759px)]:line-clamp-2 lg:[@media(max-height:759px)]:text-3xl xl:[@media(min-height:860px)]:text-5xl';
+
+/** The dish a day is known by: the freshly cooked dinner before other meals and before leftovers. */
+const mainEntry = (entries: readonly PlanEntryDto[]): PlanEntryDto | null =>
+  entries.find((e) => e.slot === 'dinner' && !e.leftoverOf) ?? entries.find((e) => !e.leftoverOf) ?? entries[0] ?? null;
+
+const showsSlot = (day: DayInfo, entry: PlanEntryDto) => day.severalSlots || day.entries.length > 1 || entry.slot !== 'dinner';
+
+const shortDay = (day: DayInfo, today: string) => (day.date === today ? 'Heute' : `${DAY_ABBR[day.day]} ${Number(day.date.slice(8))}.`);
+
+function budgetLeft(stats: PlanDto['stats']): { text: string; over: boolean } {
+  const left = stats.budgetCents - stats.totalCostCents;
+  return left < 0 ? { text: `${formatCents(-left)} drüber`, over: true } : { text: `${formatCents(left)} übrig`, over: false };
+}
+
+// ------------------------------------------------------------------ left: the dish of the chosen day
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label="Kennzahlen der Woche" className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div className="card flex items-center justify-between gap-3 p-4">
-        <div>
-          <h2 className="section-title">Budget</h2>
-          <p className="mt-1 text-xl font-extrabold tabular-nums">
-            <span className={cx(over && 'text-danger')}>ca. {formatCents(stats.totalCostCents)}</span>
-            <span className="text-muted text-base font-semibold"> / {formatCents(stats.budgetCents)}</span>
-          </p>
-          <p className="text-muted text-sm">{over ? 'Über dem Budget' : `${stats.budgetPct} % verplant`}</p>
-        </div>
-        <ProgressRing percent={stats.budgetPct} label={`${stats.budgetPct} Prozent des Budgets verplant`} />
-      </div>
-
-      <Link to={`/woche/${weekStart}/naehrwerte`} className="card hover:bg-forest-50 block p-4" aria-label="Nährwerte der Woche ansehen">
-        <h2 className="section-title">Nährwerte</h2>
-        {stats.avgKcal !== null ? (
-          <>
-            <p className="mt-1 text-xl font-extrabold tabular-nums">
-              Ø {stats.avgKcal} kcal <span className="text-muted text-base font-semibold">pro Portion</span>
-            </p>
-            <p className="text-muted text-sm">
-              Eiweiß {stats.proteinPct} % · Kohlenhydrate {stats.carbsPct} % · Fett {stats.fatPct} %
-            </p>
-          </>
-        ) : (
-          <p className="text-muted mt-1">Noch keine Angaben</p>
-        )}
-      </Link>
-
-      <div className="card flex items-center justify-between gap-3 p-4">
-        <div>
-          <h2 className="section-title">Supermarkt</h2>
-          {store ? (
-            <div className="mt-2 flex items-center gap-3">
-              <StoreLogo store={store.key} className="h-10 w-16 shrink-0" />
-              {plan.mainStoreBranch ? (
-                <p className="min-w-0 text-sm leading-tight">
-                  <span className="block truncate font-bold">{plan.mainStoreBranch.name}</span>
-                  <span className="text-muted block truncate">{plan.mainStoreBranch.street || plan.mainStoreBranch.city}</span>
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <Link to="/profil" className="text-forest-800 mt-1 inline-block font-semibold underline underline-offset-2">
-              Markt wählen
-            </Link>
-          )}
-        </div>
-        <p className="text-muted text-right text-sm">
-          {stats.favorites} Favorit{stats.favorites === 1 ? '' : 'en'}
-          <br />
-          {stats.suggestions} neu
-        </p>
-      </div>
-
-      <div className="card flex flex-col justify-center gap-2 p-4">
-        <h2 className="section-title">Status</h2>
-        {plan.status === 'confirmed' ? (
-          <p className="inline-flex items-center gap-2 font-bold">
-            <span className="bg-accent text-forest-950 inline-flex h-7 w-7 items-center justify-center rounded-full">
-              <Icon name="check" size={16} strokeWidth={3} />
-            </span>
-            Plan bestätigt
-          </p>
-        ) : (
-          <Button variant="primary" icon="check" onClick={onConfirm} loading={confirming} disabled={!plan.entries.length}>
-            Plan bestätigen
-          </Button>
-        )}
-      </div>
-    </section>
+    <div>
+      <dt className="text-muted text-sm">{label}</dt>
+      <dd className="flex min-h-11 items-center text-xl font-bold tabular-nums">{children}</dd>
+    </div>
   );
 }
 
-// ------------------------------------------------------------------ one planned dish
-function EntryCard({
+function DishPanel({
+  day,
   entry,
-  showSlot,
+  isToday,
   busy,
   onSwap,
   onCooked,
@@ -422,8 +414,9 @@ function EntryCard({
   onServings,
   onRemove,
 }: {
+  day: DayInfo;
   entry: PlanEntryDto;
-  showSlot: boolean;
+  isToday: boolean;
   busy: boolean;
   onSwap: () => void;
   onCooked: () => void;
@@ -433,83 +426,330 @@ function EntryCard({
 }) {
   const { recipe } = entry;
   const isLeftover = !!entry.leftoverOf;
+  const pill = 'inline-flex items-center justify-center rounded-full font-semibold transition-colors';
   return (
-    <article className={cx('card relative flex flex-col overflow-hidden sm:flex-row', entry.cooked && 'opacity-80')} aria-busy={busy || undefined}>
-      <Link to={`/rezepte/${recipe.id}`} className="shrink-0 sm:w-52 lg:w-60" tabIndex={-1} aria-hidden="true">
-        <RecipeImage recipe={recipe} className="aspect-[16/9] h-full w-full sm:aspect-auto sm:min-h-44" />
+    <article className="animate-fade-up flex min-w-0 flex-col lg:min-h-0 lg:flex-1" aria-busy={busy || undefined}>
+      <Link to={`/rezepte/${recipe.id}`} className={cx('relative block shrink-0 lg:h-[42%] lg:min-h-40', LOW_PHOTO)} tabIndex={-1} aria-hidden="true">
+        <RecipeImage recipe={recipe} className="aspect-[16/9] w-full lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
       </Link>
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {showSlot ? <Badge tone="dark">{labelOf(SLOTS, entry.slot)}</Badge> : null}
-          {isLeftover ? <Badge tone="warn">Reste vom Vortag</Badge> : <OriginBadge recipe={recipe} />}
-          {recipe.tags.slice(0, 3).map((tag) => (
-            <Badge key={tag}>{tag}</Badge>
-          ))}
-          {entry.locked ? (
-            <Badge tone="dark">
-              <Icon name="lock" size={12} /> Gesperrt
-            </Badge>
-          ) : null}
-          {entry.cooked ? (
-            <Badge tone="accent">
-              <Icon name="check" size={12} strokeWidth={3} /> Gekocht
-            </Badge>
-          ) : null}
+
+      <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <div>
+          <h2 className={cx('text-3xl leading-[1.05] font-extrabold sm:text-4xl', TITLE_BY_HEIGHT)}>
+            <Link to={`/rezepte/${recipe.id}`} className="hover:underline">
+              {recipe.title}
+            </Link>
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <p className="text-muted font-semibold">
+              {isToday ? 'Heute, ' : ''}
+              {WEEKDAYS[day.day]}, {formatDayMonth(day.date)}
+              {showsSlot(day, entry) ? ` · ${labelOf(SLOTS, entry.slot)}` : ''}
+            </p>
+            {isLeftover ? <Badge tone="warn">Reste vom Vortag</Badge> : <OriginBadge recipe={recipe} />}
+            {entry.locked ? (
+              <Badge tone="dark">
+                <Icon name="lock" size={12} /> Gesperrt
+              </Badge>
+            ) : null}
+            {entry.cooked ? (
+              <Badge tone="accent">
+                <Icon name="check" size={12} strokeWidth={3} /> Gekocht
+              </Badge>
+            ) : null}
+          </div>
         </div>
-        <h3 className="text-xl leading-snug">
-          <Link to={`/rezepte/${recipe.id}`} className="hover:underline">
-            {recipe.title}
-          </Link>
-        </h3>
-        {recipe.description ? <p className="text-muted line-clamp-2">{recipe.description}</p> : null}
-        <RecipeMeta recipe={recipe} servings={entry.servings} costCents={entry.costCents} />
+
+        <dl className="border-line flex flex-wrap items-start gap-x-5 gap-y-1 border-y py-2 xl:gap-x-7">
+          <Fact label="Zeit">{recipe.totalMin > 0 ? `${recipe.totalMin} Min` : 'offen'}</Fact>
+          <div>
+            <dt className="text-muted text-sm">Portionen</dt>
+            <dd>
+              <Stepper
+                label={`Portionen für ${recipe.title}`}
+                value={entry.servings}
+                min={0.5}
+                max={24}
+                step={0.5}
+                format={(v) => v.toLocaleString('de-DE')}
+                onChange={onServings}
+              />
+            </dd>
+          </div>
+          <Fact label="Preis">ca. {formatCents(entry.costCents)}</Fact>
+          {recipe.kcal !== null ? (
+            <Fact label="Energie je Portion">
+              {recipe.nutritionEstimated ? 'ca. ' : ''}
+              {Math.round(recipe.kcal)} kcal
+            </Fact>
+          ) : null}
+          {recipe.proteinG !== null ? (
+            <Fact label="Eiweiß">
+              {recipe.nutritionEstimated ? 'ca. ' : ''}
+              {Math.round(recipe.proteinG)} g
+            </Fact>
+          ) : null}
+        </dl>
+
         {entry.reason ? (
-          <p className="text-forest-800 text-sm">
-            <span aria-hidden="true">💡 </span>
-            <span className="sr-only">Warum dieses Gericht: </span>
-            {entry.reason}
+          <p className="max-w-[65ch]">
+            <span className="font-semibold">Warum dieses Gericht? </span>
+            <span className="text-muted">{entry.reason}</span>
           </p>
         ) : null}
+        {recipe.description ? <p className={cx('text-muted line-clamp-3 max-w-[65ch]', ROOMY)}>{recipe.description}</p> : null}
         {recipe.inspiredBy.length && recipe.status === 'suggested' ? (
-          <p className="text-muted text-sm">Inspiriert von {recipe.inspiredBy.join(', ')}</p>
+          <p className={cx('text-muted text-sm', ROOMY)}>Inspiriert von {recipe.inspiredBy.join(', ')}</p>
         ) : null}
+      </div>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-          {!isLeftover ? (
-            <>
-              <Button size="sm" icon="swap" onClick={onSwap} disabled={busy || entry.cooked}>
-                Tauschen
-              </Button>
-              <Button size="sm" icon={entry.locked ? 'unlock' : 'lock'} onClick={onLock} disabled={busy} aria-pressed={entry.locked}>
-                {entry.locked ? 'Entsperren' : 'Sperren'}
-              </Button>
-            </>
-          ) : null}
-          {!entry.cooked ? (
+      <div className="border-line sticky bottom-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] flex flex-wrap items-center gap-2 border-t bg-white px-4 py-3 sm:px-6 lg:static">
+        {entry.cooked ? (
+          <Link to={`/rezepte/${recipe.id}`} className={cx(pill, 'border-line hover:bg-forest-50 min-h-11 border bg-white px-3.5 text-sm')}>
+            Rezept ansehen
+          </Link>
+        ) : (
+          <>
+            <Link
+              to={`/rezepte/${recipe.id}/kochen?portionen=${entry.servings}`}
+              className={cx(pill, 'bg-accent text-forest-950 hover:bg-accent-strong min-h-12 gap-2 px-5')}
+            >
+              <Icon name="play" size={16} /> {isToday ? 'Jetzt kochen' : 'Kochen'}
+            </Link>
             <Button size="sm" icon="check" onClick={onCooked} disabled={busy}>
-              Gekocht
+              <span className="max-sm:sr-only md:max-lg:sr-only">Gekocht</span>
             </Button>
-          ) : null}
-          <div className="ml-auto flex items-center gap-2">
-            <Stepper
-              label={`Portionen für ${recipe.title}`}
-              value={entry.servings}
-              min={0.5}
-              max={24}
-              step={0.5}
-              format={(v) => v.toLocaleString('de-DE')}
-              onChange={onServings}
-            />
-            <IconButton icon="trash" label={`${recipe.title} entfernen`} onClick={onRemove} disabled={busy} />
+          </>
+        )}
+        {!isLeftover ? (
+          <>
+            <Button size="sm" icon="swap" onClick={onSwap} disabled={busy || entry.cooked}>
+              <span className="max-sm:sr-only md:max-lg:sr-only">Tauschen</span>
+            </Button>
+            <Button size="sm" icon={entry.locked ? 'unlock' : 'lock'} onClick={onLock} disabled={busy} aria-pressed={entry.locked}>
+              <span className="max-sm:sr-only md:max-lg:sr-only">{entry.locked ? 'Entsperren' : 'Sperren'}</span>
+            </Button>
+          </>
+        ) : null}
+        <span className="ml-auto flex items-center gap-1">
+          {busy ? <Spinner size={18} /> : null}
+          <IconButton icon="trash" label={`${recipe.title} entfernen`} onClick={onRemove} disabled={busy} />
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function EmptyDay({
+  day,
+  isToday,
+  onAdd,
+  next,
+}: {
+  day: DayInfo;
+  isToday: boolean;
+  onAdd: (slot: SlotKey) => void;
+  /** Where to go from a day without a dish: the next planned dish, or the week after. */
+  next: { label: string; open: () => void };
+}) {
+  const slots: SlotKey[] = day.openSlots.length ? day.openSlots : ['dinner'];
+  const name = isToday ? 'heute' : WEEKDAYS[day.day];
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center lg:min-h-0 lg:flex-1">
+      <h2 className="text-2xl font-extrabold sm:text-3xl">
+        {day.cookDay ? `Für ${name} ist noch nichts geplant` : isToday ? 'Heute ist kein Kochtag' : `${name} ist kein Kochtag`}
+      </h2>
+      <p className="text-muted max-w-md">
+        {day.cookDay ? 'Sucht ein Gericht aus eurer Sammlung aus.' : 'Ihr könnt trotzdem ein Gericht einplanen.'}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {slots.map((slot, index) => (
+          <Button key={slot} variant={index === 0 && day.cookDay ? 'primary' : 'secondary'} icon="plus" onClick={() => onAdd(slot)}>
+            {labelOf(SLOTS, slot)} hinzufügen
+          </Button>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={next.open}
+        className="text-forest-800 hover:bg-forest-50 mt-2 inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-4 font-semibold"
+      >
+        <span className="truncate">{next.label}</span>
+        <Icon name="chevronRight" size={18} className="shrink-0" />
+      </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ right: all seven days
+function WeekColumn({
+  plan,
+  weekStart,
+  days,
+  today,
+  selectedDate,
+  shownEntryId,
+  onSelect,
+  onAdd,
+}: {
+  plan: PlanDto;
+  weekStart: string;
+  days: DayInfo[];
+  today: string;
+  selectedDate: string;
+  shownEntryId: string | null;
+  onSelect: (date: string, entryId: string | null) => void;
+  onAdd: (date: string, slot: SlotKey) => void;
+}) {
+  const { stats } = plan;
+  const budget = budgetLeft(stats);
+  const store = STORES.find((s) => s.key === plan.mainStore);
+  const row = (active: boolean) =>
+    cx('w-full rounded-xl px-2 text-left transition-colors', active ? 'bg-forest-900 text-white' : 'hover:bg-forest-100');
+  return (
+    <aside aria-label="Die Woche" className="bg-forest-50 flex flex-col px-2 pt-2 pb-3 sm:px-4 lg:min-h-0">
+      <div className="flex items-center justify-between gap-2 pb-1 pl-2">
+        <h2 className="text-xl font-extrabold">Die Woche</h2>
+        <IconButton icon="plus" label="Gericht hinzufügen" onClick={() => onAdd(selectedDate, 'dinner')} />
+      </div>
+      <ol className="flex flex-col gap-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        {days.map((day) => (
+          <li key={day.date} className="flex flex-col gap-0.5">
+            {day.entries.map((entry) => {
+              const active = entry.id === shownEntryId;
+              const { recipe } = entry;
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  aria-current={active ? 'true' : undefined}
+                  onClick={() => onSelect(day.date, entry.id)}
+                  className={cx(row(active), 'grid min-h-14 grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1')}
+                >
+                  <RecipeImage recipe={recipe} className="h-11 w-16 rounded-lg" />
+                  <span className="min-w-0">
+                    <span className={cx('block truncate text-sm font-semibold tabular-nums md:max-lg:whitespace-normal', active ? 'text-forest-100' : 'text-muted')}>
+                      {shortDay(day, today)}
+                      {showsSlot(day, entry) ? ` · ${labelOf(SLOTS, entry.slot)}` : ''}
+                      {entry.leftoverOf ? ' · Reste' : ''}
+                      {recipe.totalMin > 0 ? ` · ${recipe.totalMin} Min` : ''} · <span className="whitespace-nowrap">ca. {formatCents(entry.costCents)}</span>
+                    </span>
+                    <span className={cx('line-clamp-2 leading-tight font-bold', LOW_ONE_LINE)}>{recipe.title}</span>
+                  </span>
+                  <span className={active ? 'text-forest-100' : 'text-muted'}>
+                    {entry.cooked ? (
+                      <Icon name="check" size={18} strokeWidth={2.5} aria-label="gekocht" />
+                    ) : entry.locked ? (
+                      <Icon name="lock" size={16} aria-label="gesperrt" />
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+            {day.openSlots.map((slot) => (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => onAdd(day.date, slot)}
+                className={cx(row(false), 'text-forest-800 flex min-h-12 items-center gap-2 font-semibold')}
+              >
+                <Icon name="plus" size={18} />
+                <span className="truncate">
+                  {shortDay(day, today)} · {labelOf(SLOTS, slot)} hinzufügen
+                </span>
+              </button>
+            ))}
+            {!day.entries.length && !day.openSlots.length ? (
+              <button
+                type="button"
+                aria-current={day.date === selectedDate ? 'true' : undefined}
+                onClick={() => onSelect(day.date, null)}
+                className={cx(
+                  row(day.date === selectedDate),
+                  'min-h-11 text-sm font-semibold',
+                  day.date === selectedDate ? '' : 'text-muted',
+                )}
+              >
+                {shortDay(day, today)} · kein Kochtag
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+
+      <div className="shrink-0 pt-2">
+        <div className="border-forest-200 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t px-2 pt-2.5 md:max-lg:grid-cols-1">
+          <div>
+            <h3 className="section-title">Budget</h3>
+            <p className={cx('text-lg leading-tight font-bold tabular-nums', budget.over && 'text-danger')}>{budget.text}</p>
+            <div
+              className="bg-forest-200 my-1.5 h-1.5 overflow-hidden rounded-full"
+              role="img"
+              aria-label={`${stats.budgetPct} Prozent des Budgets verplant`}
+            >
+              <div
+                className={cx('h-full rounded-full', budget.over ? 'bg-danger' : 'bg-forest-700')}
+                style={{ width: `${Math.min(100, stats.budgetPct)}%` }}
+              />
+            </div>
+            <p className="text-muted text-sm tabular-nums">
+              ca. {formatCents(stats.totalCostCents)} von {formatCents(stats.budgetCents)}
+            </p>
+          </div>
+
+          <Link to={`/woche/${weekStart}/naehrwerte`} className="hover:bg-forest-100 -m-1.5 block rounded-xl p-1.5" aria-label="Nährwerte der Woche ansehen">
+            <h3 className="section-title">Nährwerte</h3>
+            {stats.avgKcal !== null ? (
+              <>
+                <p className="text-lg leading-tight font-bold tabular-nums">Ø {stats.avgKcal} kcal</p>
+                <p className="text-muted mt-1 text-sm tabular-nums">
+                  je Portion: <span className="whitespace-nowrap">Eiweiß {stats.proteinPct} %,</span>{' '}
+                  <span className="whitespace-nowrap">KH {stats.carbsPct} %,</span>{' '}
+                  <span className="whitespace-nowrap">Fett {stats.fatPct} %</span>
+                </p>
+              </>
+            ) : (
+              <p className="text-muted">Noch keine Angaben</p>
+            )}
+          </Link>
+
+          <div className={LOW_HIDE}>
+            <h3 className="section-title">Supermarkt</h3>
+            {store ? (
+              <div className="mt-1 flex items-center gap-2">
+                <StoreLogo store={store.key} className="h-8 w-12 shrink-0" />
+                {plan.mainStoreBranch ? (
+                  <p className="min-w-0 text-sm leading-tight">
+                    <span className="block truncate font-bold">{plan.mainStoreBranch.name}</span>
+                    <span className="text-muted block truncate">{plan.mainStoreBranch.street || plan.mainStoreBranch.city}</span>
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <Link to="/profil" className="text-forest-800 font-semibold underline underline-offset-2">
+                Markt wählen
+              </Link>
+            )}
+          </div>
+
+          <div className={LOW_HIDE}>
+            <h3 className="section-title">Plan</h3>
+            <p className="inline-flex items-center gap-1.5 text-lg leading-tight font-bold">
+              {plan.status === 'confirmed' ? (
+                <>
+                  <Icon name="check" size={18} strokeWidth={3} /> bestätigt
+                </>
+              ) : (
+                'Entwurf'
+              )}
+            </p>
+            <p className="text-muted mt-1 text-sm">
+              {stats.favorites} Favorit{stats.favorites === 1 ? '' : 'en'} · {stats.suggestions} neu
+            </p>
           </div>
         </div>
       </div>
-      {busy ? (
-        <div className="absolute top-3 right-3 rounded-full bg-white/90 p-1.5">
-          <Spinner size={18} />
-        </div>
-      ) : null}
-    </article>
+    </aside>
   );
 }
 
@@ -543,7 +783,7 @@ function SwapModal({
   }, [load]);
 
   return (
-    <Modal open onClose={onClose} title={`„${entry.recipe.title}" tauschen`} wide>
+    <Modal open onClose={onClose} title={`„${entry.recipe.title}“ tauschen`} wide>
       <form
         className="mb-4 flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
@@ -589,9 +829,10 @@ function SwapModal({
               <li key={alt.recipe.id}>
                 <RecipeCard
                   recipe={alt.recipe}
+                  compact
                   footer={
                     <div className="flex flex-col gap-2">
-                      <p className="text-forest-800 text-sm">{alt.reason}</p>
+                      <p className="text-forest-800 line-clamp-4 min-h-20 text-sm">{alt.reason}</p>
                       <p className="text-muted text-sm">ca. {formatCents(alt.costCents)} in dieser Woche</p>
                       <Button
                         variant="primary"
@@ -670,7 +911,7 @@ function CookedModal({
         }
       >
         <p>
-          „{entry.recipe.title}" war ein neuer Vorschlag und hat euch geschmeckt. Sollen wir das Gericht dauerhaft in
+          „{entry.recipe.title}“ war ein neuer Vorschlag und hat euch geschmeckt. Sollen wir das Gericht dauerhaft in
           eure Sammlung aufnehmen?
         </p>
         {adopt.isError ? (
@@ -685,7 +926,7 @@ function CookedModal({
   const choice = 'flex min-h-24 flex-1 flex-col items-center justify-center gap-1 rounded-3xl border-2 border-line bg-white font-bold hover:border-forest-700 hover:bg-forest-50 disabled:opacity-50';
   return (
     <Modal open onClose={onClose} title="Wie hat es geschmeckt?">
-      <p className="text-muted mb-4">„{entry.recipe.title}" – eure Bewertung fließt in die nächsten Wochenpläne ein.</p>
+      <p className="text-muted mb-4">„{entry.recipe.title}“ – eure Bewertung fließt in die nächsten Wochenpläne ein.</p>
       <div className="flex gap-3">
         <button type="button" className={choice} disabled={cooked.isPending} onClick={() => cooked.mutate(1)}>
           <Icon name="thumbUp" size={30} />

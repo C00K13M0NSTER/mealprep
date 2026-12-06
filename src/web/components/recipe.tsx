@@ -7,17 +7,18 @@ import { useDishImage } from '../lib/dishImages';
 import { Icon } from './icons';
 import { Badge, cx } from './ui';
 
-const ILLUSTRATIONS: Record<string, { emoji: string; from: string; to: string }> = {
-  poultry: { emoji: '🍗', from: '#FBE7C6', to: '#F4C98A' },
-  meat: { emoji: '🥩', from: '#F9D6CF', to: '#EFA796' },
-  fish: { emoji: '🐟', from: '#CFE9F5', to: '#9FD0E8' },
-  egg: { emoji: '🍳', from: '#FFF3C4', to: '#FBDD7E' },
-  pasta: { emoji: '🍝', from: '#FCE5B8', to: '#F6C56F' },
-  soup: { emoji: '🍲', from: '#FBD9B5', to: '#F2A86B' },
-  bowl: { emoji: '🥗', from: '#DDF2C4', to: '#B4DE85' },
-  oven: { emoji: '🥘', from: '#F8DDC0', to: '#EDB27C' },
-  breakfast: { emoji: '🥣', from: '#F5E6D3', to: '#E5C7A0' },
-  veggie: { emoji: '🥦', from: '#D9F0D0', to: '#A8D79A' },
+/** Ground colour behind a dish without a picture, by the category of its main ingredient. */
+const PLACEHOLDER_TINTS: Record<string, string> = {
+  poultry: '#FBE7C6',
+  meat: '#F9D6CF',
+  fish: '#CFE9F5',
+  egg: '#FFF3C4',
+  pasta: '#FCE5B8',
+  soup: '#FBD9B5',
+  bowl: '#DDF2C4',
+  oven: '#F8DDC0',
+  breakfast: '#F5E6D3',
+  veggie: '#D9F0D0',
 };
 
 /** Recipe photo; without one an AI picture is fetched, with the category illustration as placeholder (CLAUDE.md §6a.5). */
@@ -33,18 +34,16 @@ export function RecipeImage({
   const src = recipe.imageUrl ?? generated.url;
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const loaded = !!src && loadedSrc === src;
-  const art = ILLUSTRATIONS[recipe.illustration] ?? ILLUSTRATIONS.veggie!;
+  const tint = PLACEHOLDER_TINTS[recipe.illustration] ?? PLACEHOLDER_TINTS.veggie!;
   return (
     <div
       ref={frame}
       aria-hidden="true"
       className={cx('relative flex items-center justify-center overflow-hidden', className)}
-      style={{ background: `linear-gradient(135deg, ${art.from}, ${art.to})` }}
+      style={{ background: tint }}
     >
       {loaded ? null : (
-        <span className={cx('text-[min(4.5rem,45cqh)] drop-shadow-sm', generated.pending && 'animate-pulse')} style={{ containerType: 'normal' }}>
-          {art.emoji}
-        </span>
+        <Icon name="pot" strokeWidth={1.5} className={cx('text-ink/30 h-2/5 max-h-16 w-auto', generated.pending && 'animate-pulse')} />
       )}
       {src ? (
         <img
@@ -107,20 +106,22 @@ export function RecipeMeta({ recipe, servings, costCents }: { recipe: RecipeCard
   );
 }
 
-/** Compact card for the library grid and for swap alternatives. */
-export function RecipeCard({ recipe, to, footer }: { recipe: RecipeCardDto; to?: string; footer?: React.ReactNode }) {
+/** Card for the library grid and, in its compact form, for swap alternatives that have to fit a dialog. */
+export function RecipeCard({ recipe, to, footer, compact }: { recipe: RecipeCardDto; to?: string; footer?: React.ReactNode; compact?: boolean }) {
   const body = (
     <>
-      <RecipeImage recipe={recipe} className="aspect-[4/3] w-full" />
+      <RecipeImage recipe={recipe} className={cx('w-full', compact ? 'aspect-[16/9]' : 'aspect-[4/3]')} />
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex flex-wrap gap-1.5">
           <OriginBadge recipe={recipe} />
-          {recipe.tags.slice(0, 2).map((tag) => (
-            <Badge key={tag}>{tag}</Badge>
-          ))}
+          {compact
+            ? null
+            : recipe.tags.slice(0, 2).map((tag) => (
+                <Badge key={tag}>{tag}</Badge>
+              ))}
         </div>
         <h3 className="text-[1.05rem] leading-snug">{recipe.title}</h3>
-        {recipe.description ? <p className="text-muted line-clamp-2 text-sm">{recipe.description}</p> : null}
+        {recipe.description && !compact ? <p className="text-muted line-clamp-2 text-sm">{recipe.description}</p> : null}
         <div className="mt-auto pt-1">
           <RecipeMeta recipe={recipe} />
         </div>

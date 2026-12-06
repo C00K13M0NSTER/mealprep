@@ -116,7 +116,7 @@ export function OnboardingPage() {
         </div>
       </main>
 
-      <footer className="safe-bottom from-cream via-cream fixed inset-x-0 bottom-0 bg-gradient-to-t to-transparent px-4 pt-8 sm:px-6">
+      <footer className="safe-bottom from-white via-white fixed inset-x-0 bottom-0 bg-gradient-to-t to-transparent px-4 pt-8 sm:px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 pb-3">
           {finishError ? <Notice tone="error">{finishError}</Notice> : null}
           <div className="flex gap-3">
