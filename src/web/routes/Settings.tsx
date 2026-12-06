@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ALLERGIES, STORES } from '../../shared/domain';
 import type { TasteEntry } from '../../shared/schemas';
 import type { CatalogItemDto, MemberDto, SettingsDto, TasteProfileDto } from '../../shared/types';
@@ -19,6 +19,7 @@ import {
   MixStep,
   StoresStep,
   type StepProps,
+  restartOnboarding,
 } from './onboarding/steps';
 
 const PREFERENCE_SECTIONS: { id: string; title: string; Component: (props: StepProps) => React.ReactNode }[] = [
@@ -93,6 +94,20 @@ export function SettingsPage() {
             </div>
           </details>
         ))}
+
+        <Section
+          title="Einrichtung neu starten"
+          description="Führt euch noch einmal Schritt für Schritt durch alle Fragen vom Anfang. Eure bisherigen Antworten sind vorausgefüllt, der Wochenplan bleibt, wie er ist."
+        >
+          <Link
+            to="/willkommen"
+            onClick={restartOnboarding}
+            className="border-line text-ink hover:bg-forest-50 inline-flex min-h-12 items-center justify-center gap-2 rounded-full border bg-white px-5 font-semibold transition-colors"
+          >
+            <Icon name="refresh" size={18} />
+            Einrichtung neu starten
+          </Link>
+        </Section>
 
         <h2 className="section-title mt-4">Geschmack & Zutaten</h2>
         <TasteProfileSection />

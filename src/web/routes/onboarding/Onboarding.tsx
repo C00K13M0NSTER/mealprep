@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Logo } from '../../components/icons';
 import { Button, Notice, PageLoader } from '../../components/ui';
 import { errorMessage, keys } from '../../lib/api';
@@ -15,6 +15,7 @@ import {
   EquipmentStep,
   GoalsStep,
   MixStep,
+  STEP_STORAGE_KEY,
   StoresStep,
   type StepProps,
 } from './steps';
@@ -30,7 +31,7 @@ const STEPS: { title: string; subtitle: string; Component: (props: StepProps) =>
   { title: 'Favoriten & Entdecken', subtitle: 'Wie viel Bewährtes, wie viel Neues? Und was prägt euren Geschmack?', Component: MixStep },
 ];
 
-const STEP_STORAGE_KEY = 'mealprep.onboarding.step';
+
 
 /** Onboarding (CLAUDE.md §6.1): one step per screen, progress bar on top, big "Weiter" button below. */
 export function OnboardingPage() {
@@ -48,6 +49,8 @@ export function OnboardingPage() {
   const preferences = usePreferences();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Run again from the profile: the household is set up already and may have a plan it wants to keep.
+  const [again] = useState(() => queryClient.getQueryData<SessionDto>(keys.session)?.onboardingDone === true);
 
   if (!preferences.settings) return <PageLoader />;
   const step = STEPS[index]!;
@@ -68,7 +71,8 @@ export function OnboardingPage() {
       await preferences.flush();
       sessionStorage.removeItem(STEP_STORAGE_KEY);
       queryClient.setQueryData<SessionDto>(keys.session, (old) => (old ? { ...old, onboardingDone: true } : old));
-      navigate(`/planen/${defaultPlanWeek()}`, { replace: true });
+      // The first run plans the week right away; a later run only changes the settings.
+      navigate(again ? '/woche' : `/planen/${defaultPlanWeek()}`, { replace: true });
     } catch (error) {
       setFinishError(errorMessage(error));
       setFinishing(false);
@@ -80,8 +84,13 @@ export function OnboardingPage() {
       <header className="mx-auto w-full max-w-3xl px-4 pt-5 sm:px-6">
         <div className="mb-4 flex items-center justify-between">
           <Logo className="text-forest-900 text-lg" />
-          <span className="text-muted text-sm font-semibold">
+          <span className="text-muted flex items-center gap-4 text-sm font-semibold">
             Schritt {index + 1} von {STEPS.length}
+            {again ? (
+              <Link to="/profil" className="text-forest-800 inline-flex min-h-11 items-center underline underline-offset-2">
+                Schließen
+              </Link>
+            ) : null}
           </span>
         </div>
         <div
@@ -117,7 +126,7 @@ export function OnboardingPage() {
               </Button>
             ) : null}
             <Button size="lg" variant="primary" block onClick={next} loading={finishing} disabled={blocked}>
-              {isLast ? 'Woche planen' : 'Weiter'}
+              {isLast ? (again ? 'Fertig' : 'Woche planen') : 'Weiter'}
             </Button>
           </div>
         </div>

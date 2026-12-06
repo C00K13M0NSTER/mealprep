@@ -32,6 +32,11 @@ import { branchAddress, formatDistance, StoreLogo } from '../../components/store
 import { Button, Chip, cx, Field, IconButton, Notice, Stepper, Toggle, useToast } from '../../components/ui';
 import { api, errorMessage, keys } from '../../lib/api';
 
+/** Where the setup remembers its current step, so a reload continues there. */
+export const STEP_STORAGE_KEY = 'mealprep.onboarding.step';
+/** Makes the setup start from its first step again ("Einrichtung neu starten" in the profile). */
+export const restartOnboarding = () => sessionStorage.removeItem(STEP_STORAGE_KEY);
+
 export interface StepProps {
   settings: SettingsDto;
   update: (patch: SettingsPatch) => void;
