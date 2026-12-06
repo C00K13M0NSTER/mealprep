@@ -76,7 +76,8 @@ async function readInstagram(env: AppContext['Bindings'], url: string): Promise<
     if (error.kind === 'no_caption') {
       throw new HttpError(422, 'Zu diesem Beitrag gibt es keinen Text. Steht das Rezept im Video, lade Screenshots davon hoch.', 'instagram_no_caption');
     }
-    throw new HttpError(502, INSTAGRAM_BLOCKED, 'instagram_blocked');
+    // The reason names only Instagram's status, so it may travel with the answer.
+    throw new HttpError(502, INSTAGRAM_BLOCKED, 'instagram_blocked', { reason: error.message.slice(0, 120) });
   }
   let recipe: ExtractedRecipe;
   try {
