@@ -11,6 +11,7 @@
 
 const TIMEOUT_MS = 12_000;
 const MAX_HTML_BYTES = 1_500_000;
+const MAX_REDIRECTS = 3;
 const USER_AGENT = 'mealprep-link-preview/1.0 (private household recipe import; one request per pasted link)';
 
 export type InstagramErrorKind = 'not_a_post' | 'blocked' | 'no_caption';
@@ -114,20 +115,32 @@ export async function fetchInstagramPost(
   const post = parseInstagramUrl(link);
   if (!post) throw new InstagramError('not_a_post', 'not a link to a post or reel');
   const url = `https://www.instagram.com/${post.kind}/${post.code}/`;
-  let response: Response;
-  try {
-    response = await fetcher(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'de-DE,de;q=0.9' },
-      // A redirect leads to the login page: that is a refusal, not something to follow.
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (error) {
-    throw new InstagramError('blocked', `instagram request failed: ${error instanceof Error ? error.name : 'unknown'}`);
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    let response: Response;
+    try {
+      response = await fetcher(current, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'de-DE,de;q=0.9' },
+        // Redirects are looked at one by one: to the post under its account name is fine, to the login is a refusal.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new InstagramError('blocked', `instagram request failed: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+    if (response.ok) return parseInstagramPreview(await readText(response), url);
+    const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    let next: URL | null;
+    try {
+      next = location ? new URL(location, current) : null;
+    } catch {
+      next = null;
+    }
+    if (!next || !/(^|\.)instagram\.com$/i.test(next.hostname) || !parseInstagramUrl(next.toString())) {
+      // Only the path is reported: it tells a login wall from anything else and holds nothing personal.
+      throw new InstagramError('blocked', `instagram answered ${response.status}${next ? ` to ${next.pathname.slice(0, 40)}` : ''}`);
+    }
+    current = `${next.origin}${next.pathname}`;
   }
-  // Seen from Cloudflare: about every third request is sent to the login page (302), depending on
-  // the address it happens to leave from. Asking again here does not help – it leaves from the
-  // same address. The import page repeats the whole call instead.
-  if (!response.ok) throw new InstagramError('blocked', `instagram answered ${response.status}`);
-  return parseInstagramPreview(await readText(response), url);
+  throw new InstagramError('blocked', 'instagram redirected too often');
 }
