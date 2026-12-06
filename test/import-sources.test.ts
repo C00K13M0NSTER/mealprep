@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeEntities, fetchInstagramPost, parseInstagramPreview, parseInstagramUrl } from '../src/worker/import/instagram';
+import { captionHoldsRecipe, decodeEntities, fetchInstagramPost, parseInstagramPreview, parseInstagramUrl } from '../src/worker/import/instagram';
 import {
   kptnCookToExtracted,
   parseKptnCookId,
@@ -114,6 +114,15 @@ describe('Instagram import', () => {
     expect(post).toMatchObject({ author: 'Marie Walk', handle: 'therawberry', url: 'https://www.instagram.com/reel/DXHJYQCAik1/' });
     expect(post.imageUrl).toBe('https://scontent.cdninstagram.com/v/cover.jpg?x=1&y=2');
     expect(decodeEntities('&#064;spacex &quot;ok&quot;')).toBe('@spacex "ok"');
+  });
+
+  it('accepts a recipe only when its ingredients stand in the caption', () => {
+    const recipe = 'Für 4 Portionen brauchst du\n800 g Kartoffeln\n1 kleine Zucchini\n1 Zwiebel\n6 Eier\nEtwas frischer Dill\nSalz & Pfeffer\nÖl für die Pfanne';
+    expect(captionHoldsRecipe(recipe, ['Kartoffel', 'Zucchini', 'Zwiebeln', 'Eier', 'Dill', 'Salz', 'Pfeffer', 'Öl'])).toBe(true);
+    // A caption that only advertises recipes: whatever the AI makes of it is not in there.
+    const teaser = '50 Snack-Rezepte, die deinen Alltag retten! Schnell gemacht, perfekt gegen Heißhunger. Kommentiere „SNACK“ und ich schicke dir alle Infos per DM!';
+    expect(captionHoldsRecipe(teaser, ['Haferflocken', 'Datteln', 'Kakao', 'Mandeln'])).toBe(false);
+    expect(captionHoldsRecipe(recipe, ['Kartoffeln'])).toBe(false);
   });
 
   it('tells a refusal from a post without text', async () => {

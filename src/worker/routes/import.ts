@@ -7,7 +7,7 @@ import { createDb } from '../db/client';
 import { loadCatalog } from '../db/global';
 import type { AppContext } from '../env';
 import { fetchImage, fetchPage, htmlToText } from '../import/fetch';
-import { fetchInstagramPost, InstagramError, parseInstagramUrl } from '../import/instagram';
+import { captionHoldsRecipe, fetchInstagramPost, InstagramError, parseInstagramUrl } from '../import/instagram';
 import { parseJsonLdRecipe, parseMicrodataRecipe } from '../import/jsonld';
 import { ExtractionError, extractWithLlm } from '../import/llm-extract';
 import { detectSourceFromUrl, normalizeExtracted } from '../import/normalize';
@@ -82,6 +82,8 @@ async function readInstagram(env: AppContext['Bindings'], url: string): Promise<
   let recipe: ExtractedRecipe;
   try {
     recipe = await extractWithLlm(llm, { text: post.caption, hint: `Instagram-Caption${post.handle ? ` von @${post.handle}` : ''}` });
+    // Never trust the AI: what it read has to stand in the caption.
+    if (!captionHoldsRecipe(post.caption, recipe.ingredients.map((ingredient) => ingredient.name))) throw new ExtractionError('recipe is not in the caption');
   } catch (error) {
     if (!(error instanceof ExtractionError)) throw error;
     throw new HttpError(

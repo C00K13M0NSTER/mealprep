@@ -144,3 +144,20 @@ export async function fetchInstagramPost(
   }
   throw new InstagramError('blocked', 'instagram redirected too often');
 }
+
+/**
+ * Whether a recipe read by the AI really stands in the caption: most of its ingredients
+ * have to be named there. A caption that only advertises recipes ("comment SNACK and I
+ * send you everything") otherwise comes back as an invented dish every few tries.
+ */
+export function captionHoldsRecipe(caption: string, ingredientNames: readonly string[]): boolean {
+  const text = caption.toLowerCase();
+  // The beginning of the first real word tolerates plural endings ("Kartoffel" / "Kartoffeln").
+  const stems = ingredientNames.flatMap((name) => {
+    const word = name.toLowerCase().match(/[a-zäöüß]{3,}/)?.[0];
+    return word ? [word.slice(0, 5)] : [];
+  });
+  if (stems.length < 2) return false;
+  const named = stems.filter((stem) => text.includes(stem)).length;
+  return named >= Math.max(2, Math.ceil(stems.length * 0.6));
+}
