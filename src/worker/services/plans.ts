@@ -336,6 +336,27 @@ export async function removeEntry(db: Db, repos: Repos, entryId: string): Promis
   return finish(repos, ctx);
 }
 
+/**
+ * "Selbst planen" for a week that already has a plan: takes every dish off it except the
+ * locked and the cooked ones (and their leftover meals), so the household can fill the
+ * days by hand. Unlike removing a single dish this is no verdict on the dishes, so
+ * nothing is recorded for the taste profile.
+ */
+export async function clearPlan(db: Db, repos: Repos, weekStart: string): Promise<PlanDto> {
+  assertWeekStart(weekStart);
+  const plan = await repos.plans.getByWeek(weekStart);
+  if (!plan) throw notFound('Der Wochenplan');
+  const household = await loadHousehold(db, repos);
+  const { pool, entries } = await loadPoolWithEntries(repos, household, plan.id, weekStart);
+  const kept = new Set(entries.filter((entry) => entry.locked || entry.cooked).map((entry) => entry.id));
+  await repos.plans.replaceEntries(
+    plan.id,
+    entries.filter((entry) => kept.has(entry.id) || (entry.leftoverOf !== null && kept.has(entry.leftoverOf))),
+  );
+  const remaining = await afterPlanChange(repos, household, pool, plan);
+  return buildPlanDto(repos, household, pool, plan, remaining);
+}
+
 export async function addEntry(
   db: Db,
   repos: Repos,
@@ -345,11 +366,11 @@ export async function addEntry(
   assertWeekStart(weekStart);
   if (weekStartOf(input.date) !== weekStart) throw badRequest('Das Datum liegt nicht in dieser Woche.');
   const household = await loadHousehold(db, repos);
-  const plan =
-    (await repos.plans.getByWeek(weekStart)) ??
-    (await repos.plans.create({ weekStart, seed: randomSeed(), budgetCents: household.settings.weeklyBudgetCents }));
-  const pool = await loadRecipePool(repos, household, { excludePlanId: plan.id, referenceWeek: weekStart });
+  const existing = await repos.plans.getByWeek(weekStart);
+  const pool = await loadRecipePool(repos, household, { excludePlanId: existing?.id ?? null, referenceWeek: weekStart });
+  // Checked before a plan is created, so a refused request leaves no empty plan behind.
   if (!pool.storedById.has(input.recipeId)) throw notFound('Das Rezept');
+  const plan = existing ?? (await repos.plans.create({ weekStart, seed: randomSeed(), budgetCents: household.settings.weeklyBudgetCents }));
   const entries = await repos.plans.entries(plan.id);
   const occupied = entries.find((e) => e.date === input.date && e.slot === input.slot);
   if (occupied) {

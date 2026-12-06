@@ -9,6 +9,7 @@ import { loadHousehold } from '../services/household';
 import {
   addEntry,
   applySwap,
+  clearPlan,
   confirmPlan,
   generatePlan,
   getPlan,
@@ -35,6 +36,11 @@ planRoutes.post('/plans/:weekStart/generate', async (c) => {
 planRoutes.post('/plans/:weekStart/entries', async (c) => {
   const input = await parseBody(c, entryAddSchema);
   return c.json({ plan: await addEntry(createDb(c.env.DB), c.var.repos, c.req.param('weekStart'), input) });
+});
+
+/** "Woche leeren": the start of planning an existing week by hand. */
+planRoutes.delete('/plans/:weekStart/entries', async (c) => {
+  return c.json({ plan: await clearPlan(createDb(c.env.DB), c.var.repos, c.req.param('weekStart')) });
 });
 
 /** "Plan bestätigen": triggers the immediate Bring! sync when a list is connected. */

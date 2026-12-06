@@ -95,6 +95,15 @@ export function WeekPage() {
     },
     onError,
   });
+  const clearPlan = useMutation({
+    mutationFn: () => api.clearPlan(weekStart),
+    onSuccess: (result) => {
+      applyPlan(result);
+      setConfirmReplan(false);
+      toast(result.plan.entries.length ? 'Die Woche ist bis auf gesperrte und gekochte Gerichte leer.' : 'Die Woche ist leer – wählt eure Gerichte.');
+    },
+    onError,
+  });
   const confirm = useMutation({
     mutationFn: () => api.confirmPlan(weekStart),
     onSuccess: ({ plan, bring: bringResult }) => {
@@ -134,7 +143,7 @@ export function WeekPage() {
           {plan ? (
             <>
               <Button size="sm" icon="refresh" onClick={() => setConfirmReplan(true)}>
-                Neu planen
+                Planen
               </Button>
               <Link
                 to={`/woche/${weekStart}/vorkochen`}
@@ -245,19 +254,28 @@ export function WeekPage() {
       <Modal
         open={confirmReplan}
         onClose={() => setConfirmReplan(false)}
-        title="Woche neu planen?"
-        footer={
-          <>
-            <Button onClick={() => setConfirmReplan(false)}>Abbrechen</Button>
-            <Button variant="primary" icon="refresh" onClick={() => navigate(`/planen/${weekStart}`)}>
+        title="Diese Woche planen"
+        footer={<Button onClick={() => setConfirmReplan(false)}>Abbrechen</Button>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <section className="border-line flex flex-col gap-3 rounded-2xl border p-4">
+            <h3 className="font-bold">Neu planen lassen</h3>
+            <p className="text-muted flex-1 text-sm">Wir wählen die Gerichte der Woche neu aus – passend zu Vorlieben, Kochtagen und Budget.</p>
+            <Button variant="primary" icon="refresh" disabled={clearPlan.isPending} onClick={() => navigate(`/planen/${weekStart}`)}>
               Neu planen
             </Button>
-          </>
-        }
-      >
-        <p>
-          Gesperrte und bereits gekochte Gerichte bleiben erhalten. Alle anderen Gerichte dieser Woche werden neu
-          ausgewählt, die Einkaufsliste wird angepasst.
+          </section>
+          <section className="border-line flex flex-col gap-3 rounded-2xl border p-4">
+            <h3 className="font-bold">Selbst planen</h3>
+            <p className="text-muted flex-1 text-sm">Wir leeren die Woche, und ihr sucht für jeden Tag selbst ein Gericht aus.</p>
+            <Button icon="plus" loading={clearPlan.isPending} onClick={() => clearPlan.mutate()}>
+              Woche leeren
+            </Button>
+          </section>
+        </div>
+        <p className="text-muted mt-3 text-sm">
+          In beiden Fällen bleiben gesperrte und bereits gekochte Gerichte erhalten, die Einkaufsliste wird angepasst. Einzelne Gerichte
+          ersetzt ihr auch ohne das: an der Karte auf „Tauschen“ und dann „Selbst aussuchen“.
         </p>
       </Modal>
 
@@ -269,6 +287,10 @@ export function WeekPage() {
             applyPlan(result);
             setSwapEntry(null);
             toast('Gericht getauscht.');
+          }}
+          onPickOwn={() => {
+            setAddTarget({ date: swapEntry.date, slot: swapEntry.slot });
+            setSwapEntry(null);
           }}
         />
       ) : null}
@@ -286,11 +308,12 @@ export function WeekPage() {
         <AddDishModal
           weekStart={weekStart}
           initial={addTarget}
+          planned={plan?.entries ?? []}
           onClose={() => setAddTarget(null)}
           onAdded={(result) => {
             applyPlan(result);
             setAddTarget(null);
-            toast('Gericht hinzugefügt.');
+            toast('Gericht eingeplant.');
           }}
         />
       ) : null}
@@ -495,10 +518,13 @@ function SwapModal({
   entry,
   onClose,
   onSwapped,
+  onPickOwn,
 }: {
   entry: PlanEntryDto;
   onClose: () => void;
   onSwapped: (result: PlanResult) => void;
+  /** Leave the suggestions and choose from all recipes instead. */
+  onPickOwn: () => void;
 }) {
   const [wish, setWish] = useState('');
   const [usedWish, setUsedWish] = useState<string | undefined>(undefined);
@@ -541,6 +567,9 @@ function SwapModal({
         </Field>
         <Button type="submit" variant="dark" icon="sparkle" loading={alternatives.isPending}>
           Vorschläge anpassen
+        </Button>
+        <Button icon="book" onClick={onPickOwn}>
+          Selbst aussuchen
         </Button>
       </form>
 
@@ -683,11 +712,14 @@ function CookedModal({
 function AddDishModal({
   weekStart,
   initial,
+  planned,
   onClose,
   onAdded,
 }: {
   weekStart: string;
   initial: { date: string; slot: SlotKey };
+  /** What the week holds already: a pick for a taken day and meal replaces that dish. */
+  planned: readonly PlanEntryDto[];
   onClose: () => void;
   onAdded: (result: PlanResult) => void;
 }) {
@@ -706,8 +738,10 @@ function AddDishModal({
     onSuccess: onAdded,
   });
 
+  const replaced = planned.find((entry) => entry.date === date && entry.slot === slot);
+
   return (
-    <Modal open onClose={onClose} title="Gericht hinzufügen" wide>
+    <Modal open onClose={onClose} title={replaced ? 'Gericht ersetzen' : 'Gericht hinzufügen'} wide>
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Field label="Tag">
           {(props) => (
@@ -744,6 +778,13 @@ function AddDishModal({
           )}
         </Field>
       </div>
+      {replaced ? (
+        <div className="mb-3">
+          <Notice>
+            Ersetzt „{replaced.recipe.title}“{replaced.locked ? ' – die Sperre bleibt bestehen' : ''}.
+          </Notice>
+        </div>
+      ) : null}
       {add.isError ? (
         <div className="mb-3">
           <Notice tone="error">{errorMessage(add.error)}</Notice>

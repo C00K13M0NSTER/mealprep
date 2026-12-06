@@ -286,6 +286,34 @@ describe('household flow: settings → recipes → plan → shopping list', () =
     expect((await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${week}`)).list.items.length).toBeGreaterThan(3);
   });
 
+  it('empties a planned week for planning by hand, keeping locked and cooked dishes', async () => {
+    const api = await login(ALPHA_PIN);
+    const week = '2027-02-08';
+    const { plan } = await api.json<{ plan: PlanDto }>('POST', `/api/plans/${week}/generate`);
+    expect(plan.entries.length).toBeGreaterThanOrEqual(4);
+    const [locked, cooked, replaced] = plan.entries;
+    await api.json('PATCH', `/api/entries/${locked!.id}`, { locked: true });
+    await api.json('POST', `/api/entries/${cooked!.id}/cooked`, {});
+    const taste = async () => JSON.stringify((await api.json<TasteProfileDto>('POST', '/api/taste/refresh')).entries);
+    const before = await taste();
+
+    const emptied = (await api.json<{ plan: PlanDto }>('DELETE', `/api/plans/${week}/entries`)).plan;
+    expect(emptied.entries.map((e) => e.id).sort()).toEqual([locked!.id, cooked!.id].sort());
+    expect(emptied.stats.totalCostCents).toBeLessThan(plan.stats.totalCostCents);
+    // Emptying a week is no verdict on its dishes: the taste profile stays as it was.
+    expect(await taste()).toBe(before);
+
+    // A dish of one's own goes into a freed day – and can replace a dish that is still there.
+    const own = (await api.json<RecipeCardDto[]>('GET', '/api/recipes?favorite=1'))[0]!;
+    const filled = (await api.json<{ plan: PlanDto }>('POST', `/api/plans/${week}/entries`, { date: replaced!.date, slot: replaced!.slot, recipeId: own.id })).plan;
+    expect(filled.entries.find((e) => e.date === replaced!.date)?.recipe.id).toBe(own.id);
+    const swapped = (await api.json<{ plan: PlanDto }>('POST', `/api/plans/${week}/entries`, { date: locked!.date, slot: locked!.slot, recipeId: own.id })).plan;
+    expect(swapped.entries.find((e) => e.id === locked!.id)).toMatchObject({ locked: true, recipe: { id: own.id } });
+    expect(swapped.entries).toHaveLength(3);
+
+    expect((await api.send('DELETE', '/api/plans/2027-06-07/entries')).status).toBe(404);
+  });
+
   it('applies hard filters and prices when settings change', async () => {
     const { api } = await setupHousehold(BETA_PIN);
     await api.json('PATCH', '/api/settings', { diet: 'vegetarian', favoritesRatio: 50 });
@@ -329,6 +357,8 @@ describe('cross-tenant access through the API', () => {
     expect((await beta.send('PATCH', `/api/shopping/items/${list.items[0]!.id}`, { checked: 1 })).status).toBe(404);
     // B cannot plan with A's recipe either.
     expect((await beta.send('POST', '/api/plans/2026-12-21/entries', { date: '2026-12-21', slot: 'dinner', recipeId: id })).status).toBe(404);
+    // … nor empty A's week: for B that week has no plan.
+    expect((await beta.send('DELETE', '/api/plans/2026-12-21/entries')).status).toBe(404);
 
     const mine = await alpha.json<RecipeDetailDto>('GET', `/api/recipes/${id}`);
     expect(mine).toMatchObject({ title: 'Geheimes Familienrezept', favorite: false });

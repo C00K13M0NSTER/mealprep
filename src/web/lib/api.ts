@@ -175,6 +175,7 @@ export const api = {
   patchEntry: (id: string, values: { locked?: boolean; servings?: number }) =>
     patch<{ plan: PlanDto }>(`/api/entries/${id}`, values),
   removeEntry: (id: string) => del<{ plan: PlanDto }>(`/api/entries/${id}`),
+  clearPlan: (weekStart: string) => del<{ plan: PlanDto }>(`/api/plans/${weekStart}/entries`),
   alternatives: (id: string, wish?: string) =>
     post<{ alternatives: SwapAlternativeDto[] }>(`/api/entries/${id}/alternatives`, wish ? { wish } : {}),
   swap: (id: string, input: { recipeId: string; reason?: string | null; wish?: string | null }) =>
