@@ -40,14 +40,14 @@ function normalizeUrl(raw: string): string {
   return !url || /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;
 }
 
-/** Pauses before a refused Instagram import is tried again. */
-const INSTAGRAM_RETRY_MS = [1500, 2500];
+/** Pause before a refused Instagram import is tried once more. */
+const INSTAGRAM_RETRY_MS = [2000];
 
 /**
- * Instagram sends about four in ten requests that reach it through Cloudflare to its
- * login page, depending on the address the request happens to leave from – often several
- * in a row. A refused import is therefore repeated twice with a pause before the user is
- * asked to paste the caption or upload screenshots.
+ * Instagram sends part of the requests that reach it through Cloudflare to its login
+ * page: in live tests four in ten at first, and nearly all after many requests in a short
+ * time. One repeat catches the occasional refusal; more would only press against a block.
+ * After that the user is offered screenshots or pasting the caption.
  */
 async function importUrlPatiently(url: string): Promise<ImportDraftDto> {
   for (let attempt = 0; ; attempt++) {
@@ -580,9 +580,14 @@ export function ImportPage() {
                       Manuell anlegen
                     </Link>
                   ) : errorCode === 'instagram_blocked' ? (
-                    <Button size="sm" icon="text" onClick={continueWithText}>
-                      Caption einfügen
-                    </Button>
+                    <span className="flex shrink-0 flex-col gap-2">
+                      <Button size="sm" icon="camera" onClick={continueWithPhotos}>
+                        Screenshots hochladen
+                      </Button>
+                      <Button size="sm" icon="text" onClick={continueWithText}>
+                        Caption einfügen
+                      </Button>
+                    </span>
                   ) : SCREENSHOT_CODES.has(errorCode) ? (
                     <Button size="sm" icon="camera" onClick={continueWithPhotos}>
                       Screenshots hochladen

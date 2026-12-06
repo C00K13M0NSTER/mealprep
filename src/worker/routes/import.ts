@@ -58,7 +58,7 @@ interface ReadRecipe {
 }
 
 const INSTAGRAM_BLOCKED =
-  'Instagram hat den Abruf gerade nicht erlaubt. Kopiere die Caption des Beitrags und füge sie als Text ein – den Link übernehmen wir als Quelle.';
+  'Instagram hat den Abruf gerade nicht erlaubt – das passiert bei einem Teil der Anfragen. Mach einen Screenshot vom Text unter dem Reel und lade ihn unter „Fotos“ hoch, oder füge die Caption als Text ein. Den Link übernehmen wir als Quelle.';
 
 /** Instagram: the caption from the link preview, then the AI reads the recipe out of it. */
 async function readInstagram(env: AppContext['Bindings'], url: string): Promise<ReadRecipe> {

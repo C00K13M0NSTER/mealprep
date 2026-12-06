@@ -5,8 +5,13 @@
  * previews (`og:title` holds the complete caption, `og:image` the cover) – the same data
  * a messenger shows when the link is shared. One request per pasted link, identified
  * with our own User-Agent; no login, no profile or feed access, no video download
- * (CLAUDE.md §2). When Instagram does not answer that way, the caller asks the user to
- * paste the caption or upload screenshots instead.
+ * (CLAUDE.md §2).
+ *
+ * This is best effort: Instagram sends part of the requests coming from Cloudflare to its
+ * login page, and nearly all of them after many requests in a short time. The caller then
+ * asks the user for screenshots or the pasted caption. Logging in with someone's Instagram
+ * account to get around that is deliberately not built: it breaks Instagram's terms, risks
+ * the account being locked and would mean storing the key to it.
  */
 
 const TIMEOUT_MS = 12_000;
