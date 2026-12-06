@@ -40,19 +40,23 @@ function normalizeUrl(raw: string): string {
   return !url || /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;
 }
 
+/** Pauses before a refused Instagram import is tried again. */
+const INSTAGRAM_RETRY_MS = [1500, 2500];
+
 /**
- * Instagram turns away about every third request that reaches it through Cloudflare,
- * depending on the address the request happens to leave from. A new call usually leaves
- * from another one, so a refused import is repeated twice before the user is asked to
- * paste the caption.
+ * Instagram sends about four in ten requests that reach it through Cloudflare to its
+ * login page, depending on the address the request happens to leave from – often several
+ * in a row. A refused import is therefore repeated twice with a pause before the user is
+ * asked to paste the caption or upload screenshots.
  */
 async function importUrlPatiently(url: string): Promise<ImportDraftDto> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await api.importUrl(url);
     } catch (error) {
-      if (!(error instanceof ApiError) || error.code !== 'instagram_blocked' || attempt >= 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      const pause = INSTAGRAM_RETRY_MS[attempt];
+      if (!(error instanceof ApiError) || error.code !== 'instagram_blocked' || pause === undefined) throw error;
+      await new Promise((resolve) => setTimeout(resolve, pause));
     }
   }
 }
