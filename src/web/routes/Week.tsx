@@ -165,37 +165,41 @@ export function WeekPage() {
 
   const tool =
     'border-line hover:bg-forest-50 inline-flex min-h-11 items-center gap-1.5 rounded-full border bg-white px-3.5 text-sm font-semibold';
+  /** On a phone an unconfirmed week gives its tool row to "Plan bestätigen"; the other tools shrink to icons. */
+  const draft = plan?.status === 'draft';
 
   return (
     <div className="pb-24 md:flex md:min-h-dvh md:flex-col md:pb-16 lg:mx-auto lg:h-[calc(100dvh-3.75rem)] lg:min-h-0 lg:max-w-[94rem] lg:overflow-hidden lg:pb-0">
       <header className="flex flex-wrap items-center gap-2 px-4 py-2.5 sm:px-6">
         <h1 className="sr-only">Wochenplan</h1>
         <WeekNav weekStart={weekStart} onChange={(week) => navigate(`/woche/${week}`)} />
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:flex-nowrap sm:ml-auto">
           {plan ? (
             <>
-              <Button size="sm" icon="refresh" onClick={() => setConfirmReplan(true)}>
-                <span className="max-sm:sr-only">Planen</span>
+              <Button size="sm" icon="refresh" className={cx(!draft && 'max-sm:flex-1')} onClick={() => setConfirmReplan(true)}>
+                <span className={cx(draft && 'max-sm:sr-only')}>Planen</span>
               </Button>
-              <Link to={`/woche/${weekStart}/vorkochen`} className={tool}>
-                <Icon name="pot" size={16} /> <span className="max-sm:sr-only">Vorkochen</span>
+              <Link to={`/woche/${weekStart}/vorkochen`} className={cx(tool, !draft && 'max-sm:flex-1 max-sm:justify-center')}>
+                <Icon name="pot" size={16} /> <span className={cx(draft && 'max-sm:sr-only')}>Vorkochen</span>
               </Link>
-              {plan.status === 'draft' ? (
+              {draft ? (
                 <Button
                   variant="dark"
                   size="sm"
                   icon="check"
+                  className="max-sm:flex-1"
                   onClick={() => confirm.mutate()}
                   loading={confirm.isPending}
                   disabled={!plan.entries.length}
                 >
-                  Plan bestätigen
+                  <span className="whitespace-nowrap max-[379px]:hidden">Plan bestätigen</span>
+                  <span className="min-[380px]:hidden">Bestätigen</span>
                 </Button>
               ) : null}
             </>
           ) : null}
           <Link to={`/einkauf/${weekStart}`} className={tool}>
-            <Icon name="cart" size={16} /> <span className="max-sm:sr-only">Einkaufsliste</span>
+            <Icon name="cart" size={16} /> <span className={cx(plan && 'max-sm:sr-only')}>Einkaufsliste</span>
             {plan && plan.shoppingCount > 0 ? (
               <span className="bg-forest-100 text-forest-900 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums">
                 {plan.shoppingCount}
@@ -398,11 +402,11 @@ function budgetLeft(stats: PlanDto['stats']): { text: string; over: boolean } {
 }
 
 // ------------------------------------------------------------------ left: the dish of the chosen day
-function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+function Fact({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={className}>
       <dt className="text-muted text-sm">{label}</dt>
-      <dd className="flex min-h-11 items-center text-xl font-bold tabular-nums">{children}</dd>
+      <dd className="flex items-center font-bold whitespace-nowrap tabular-nums md:min-h-11 md:text-xl">{children}</dd>
     </div>
   );
 }
@@ -434,7 +438,7 @@ function DishPanel({
   return (
     <article className="animate-fade-up flex min-w-0 flex-col lg:min-h-0 lg:flex-1" aria-busy={busy || undefined}>
       <Link to={`/rezepte/${recipe.id}`} className={cx('relative block shrink-0 lg:h-[38%] lg:min-h-40', LOW_PHOTO)} tabIndex={-1} aria-hidden="true">
-        <RecipeImage recipe={recipe} eager className="aspect-[5/2] w-full md:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
+        <RecipeImage recipe={recipe} eager className="aspect-[3/1] w-full md:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
       </Link>
 
       <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -464,9 +468,9 @@ function DishPanel({
           </div>
         </div>
 
-        <dl className="border-line flex flex-wrap items-start gap-x-4 gap-y-1 border-y py-2 xl:gap-x-7">
+        <dl className="border-line flex flex-wrap items-start gap-x-3 gap-y-1.5 border-y py-2 md:gap-x-4 xl:gap-x-7">
           <Fact label="Zeit">{recipe.totalMin > 0 ? `${recipe.totalMin} Min` : 'offen'}</Fact>
-          <div>
+          <div className="max-md:order-last max-md:flex max-md:basis-full max-md:items-center max-md:justify-between">
             <dt className="text-muted text-sm">Portionen</dt>
             <dd>
               <Stepper
@@ -482,7 +486,13 @@ function DishPanel({
           </div>
           <Fact label="Preis">ca. {formatCents(entry.costCents)}</Fact>
           {recipe.kcal !== null ? (
-            <Fact label="Energie je Portion">
+            <Fact
+              label={
+                <>
+                  Energie<span className="max-md:sr-only"> je Portion</span>
+                </>
+              }
+            >
               {recipe.nutritionEstimated ? 'ca. ' : ''}
               {Math.round(recipe.kcal)} kcal
             </Fact>
@@ -496,7 +506,7 @@ function DishPanel({
         </dl>
 
         {entry.reason ? (
-          <p className="max-w-[65ch]">
+          <p className="max-w-[65ch] max-md:line-clamp-2">
             <span className="font-semibold">Warum dieses Gericht? </span>
             <span className="text-muted">{entry.reason}</span>
           </p>
@@ -507,7 +517,7 @@ function DishPanel({
         ) : null}
       </div>
 
-      <div className="border-line sticky bottom-[calc(3.5rem+max(0.5rem,env(safe-area-inset-bottom)))] flex flex-wrap items-center gap-2 border-t bg-white px-4 py-3 sm:px-6 lg:static">
+      <div className="border-line flex flex-wrap items-center gap-1.5 border-t px-4 py-3 sm:gap-2 sm:px-6">
         {entry.cooked ? (
           <Link to={`/rezepte/${recipe.id}`} className={cx(pill, 'border-line hover:bg-forest-50 min-h-11 border bg-white px-3.5 text-sm')}>
             Rezept ansehen
@@ -516,9 +526,17 @@ function DishPanel({
           <>
             <Link
               to={`/rezepte/${recipe.id}/kochen?portionen=${entry.servings}`}
-              className={cx(pill, 'bg-accent text-forest-950 hover:bg-accent-strong min-h-12 gap-2 px-5')}
+              className={cx(pill, 'bg-accent text-forest-950 hover:bg-accent-strong min-h-12 gap-2 px-4 whitespace-nowrap sm:px-5')}
             >
-              <Icon name="play" size={16} /> {isToday ? 'Jetzt kochen' : 'Kochen'}
+              <Icon name="play" size={16} />
+              {isToday ? (
+                <>
+                  <span className="max-[379px]:hidden">Jetzt kochen</span>
+                  <span className="min-[380px]:hidden">Kochen</span>
+                </>
+              ) : (
+                'Kochen'
+              )}
             </Link>
             <Button size="sm" icon="check" onClick={onCooked} disabled={busy}>
               <span className="max-sm:sr-only md:max-lg:sr-only">Gekocht</span>
