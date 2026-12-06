@@ -49,7 +49,7 @@ function NutritionView({ weekStart }: { weekStart: string }) {
           <Dashboard weekStart={weekStart} plan={plan.data.plan} days={nutrition.data.days} />
         ) : (
           <EmptyState
-            emoji="🥗"
+            icon="chart"
             title="Für diese Woche gibt es noch keinen Plan"
             action={
               <Link

@@ -962,7 +962,7 @@ function RecipeForm({
                 {EQUIPMENT.map((item) => (
                   <Chip
                     key={item.key}
-                    emoji={item.emoji}
+                    icon={item.icon}
                     selected={values.equipment.includes(item.key)}
                     onToggle={() => set('equipment', toggleIn(values.equipment, item.key))}
                   >

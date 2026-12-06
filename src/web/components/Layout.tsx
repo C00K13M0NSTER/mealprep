@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { Icon, Logo, type IconName } from './icons';
 import { cx } from './ui';
 
@@ -6,13 +6,15 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/woche', label: 'Woche', icon: 'calendar' },
   { to: '/rezepte', label: 'Rezepte', icon: 'book' },
   { to: '/einkauf', label: 'Einkauf', icon: 'cart' },
-  { to: '/vorrat', label: 'Vorrat', icon: 'box' },
   { to: '/fitness', label: 'Fitness', icon: 'dumbbell' },
   { to: '/profil', label: 'Profil', icon: 'user' },
 ];
 
 /** App frame: top bar on tablets in landscape and on desktops, bottom tab bar on phones and tablets in portrait. */
 export function Layout({ householdName }: { householdName: string }) {
+  const { pathname } = useLocation();
+  // The pantry lives inside "Einkauf": its page keeps that destination lit.
+  const isCurrent = (to: string, isActive: boolean) => isActive || (to === '/einkauf' && pathname.startsWith('/vorrat'));
   return (
     <div className="lg:flex lg:min-h-dvh lg:flex-col">
       <a
@@ -33,7 +35,7 @@ export function Layout({ householdName }: { householdName: string }) {
                 className={({ isActive }) =>
                   cx(
                     'flex min-h-11 items-center rounded-full px-4 font-semibold transition-colors',
-                    isActive ? 'bg-accent text-forest-950' : 'text-forest-50 hover:bg-forest-800',
+                    isCurrent(item.to, isActive) ? 'bg-accent text-forest-950' : 'text-forest-50 hover:bg-forest-800',
                   )
                 }
               >
@@ -60,13 +62,13 @@ export function Layout({ householdName }: { householdName: string }) {
             className={({ isActive }) =>
               cx(
                 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-xs font-semibold',
-                isActive ? 'text-forest-900' : 'text-muted',
+                isCurrent(item.to, isActive) ? 'text-forest-900' : 'text-muted',
               )
             }
           >
             {({ isActive }) => (
               <>
-                <span className={cx('rounded-full px-3 py-1 sm:px-4', isActive && 'bg-accent')}>
+                <span className={cx('rounded-full px-3 py-1 sm:px-4', isCurrent(item.to, isActive) && 'bg-accent')}>
                   <Icon name={item.icon} size={22} />
                 </span>
                 {item.label}

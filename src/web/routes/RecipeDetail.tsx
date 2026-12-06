@@ -320,7 +320,7 @@ function RecipeDetailView({ recipe }: { recipe: RecipeDetailDto }) {
                         <p className="text-[1.05rem] leading-relaxed whitespace-pre-line">{step.text}</p>
                         {step.timerSec ? (
                           <p className="text-muted mt-1 text-sm font-semibold">
-                            <span aria-hidden="true">⏱ </span>
+                            <Icon name="clock" size={14} className="mr-1 inline align-[-2px]" />
                             <span className="sr-only">Timer: </span>
                             {formatTimer(step.timerSec)}
                           </p>
@@ -339,7 +339,7 @@ function RecipeDetailView({ recipe }: { recipe: RecipeDetailDto }) {
                 {recipe.equipment.map((key) => (
                   <li key={key}>
                     <Badge>
-                      <span aria-hidden="true">{EQUIPMENT.find((e) => e.key === key)?.emoji}</span>
+                      <Icon name={EQUIPMENT.find((e) => e.key === key)?.icon ?? 'pot'} size={13} />
                       {labelOf(EQUIPMENT, key)}
                     </Badge>
                   </li>

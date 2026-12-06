@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { CATEGORIES } from '../../shared/domain';
 import type { CatalogItemDto } from '../../shared/types';
 import { Icon } from '../components/icons';
+import { ShopTabs } from '../components/ShopTabs';
 import { Button, Chip, EmptyState, Modal, Notice, PageHeader, PageLoader, useToast } from '../components/ui';
 import { api, errorMessage, keys } from '../lib/api';
 
@@ -23,13 +24,14 @@ export function PantryPage() {
 
   return (
     <div className="page">
+      <ShopTabs />
       <PageHeader
         title="Vorrat"
         subtitle="Was ihr immer zu Hause habt. Diese Basics setzen wir nie auf die Einkaufsliste."
       />
       {catalog.data && savedIds ? (
         catalog.data.length === 0 ? (
-          <EmptyState emoji="🧂" title="Der Zutatenkatalog ist noch leer">
+          <EmptyState icon="shaker" title="Der Zutatenkatalog ist noch leer">
             Sobald Zutaten vorhanden sind, könnt ihr hier euren Vorrat festlegen.
           </EmptyState>
         ) : (
@@ -201,7 +203,7 @@ function PantryEditor({ catalog, savedIds }: { catalog: CatalogItemDto[]; savedI
             <section key={group.key} className="card p-4 sm:p-5" aria-labelledby={`vorrat-${group.key}`}>
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
                 <h2 id={`vorrat-${group.key}`} className="flex items-center gap-2 text-lg">
-                  <span aria-hidden="true">{group.emoji}</span>
+                  <Icon name={group.icon} size={20} className="text-forest-700" />
                   {group.label}
                 </h2>
                 <span className="text-muted text-sm font-semibold">

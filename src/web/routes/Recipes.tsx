@@ -296,7 +296,7 @@ export function RecipesPage() {
         ) : count === 0 ? (
           filtersActive ? (
             <EmptyState
-              emoji="🔍"
+              icon="search"
               title="Nichts gefunden"
               action={
                 <Button icon="x" onClick={resetFilters}>
@@ -308,7 +308,7 @@ export function RecipesPage() {
             </EmptyState>
           ) : isLibrary ? (
             <EmptyState
-              emoji="📖"
+              icon="book"
               title="Eure Bibliothek ist noch leer"
               action={
                 <div className="flex flex-wrap justify-center gap-2">
@@ -325,7 +325,7 @@ export function RecipesPage() {
               Zero oder dem Kochbuch – oder eigene Rezepte anlegt.
             </EmptyState>
           ) : (
-            <EmptyState emoji="✨" title="Noch keine Neuvorschläge" action={generateButton}>
+            <EmptyState icon="sparkle" title="Noch keine Neuvorschläge" action={generateButton}>
               Lasst euch neue Gerichte vorschlagen, die zu eurem Geschmack und euren Vorlieben passen.
             </EmptyState>
           )

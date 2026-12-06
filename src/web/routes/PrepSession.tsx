@@ -4,16 +4,16 @@ import { Link, Navigate, useParams } from 'react-router';
 import { formatDayMonth, weekdayIndex } from '../../shared/dates';
 import { WEEKDAYS } from '../../shared/domain';
 import type { PrepSessionDto, PrepTaskDto } from '../../shared/types';
-import { Icon } from '../components/icons';
+import { Icon, type IconName } from '../components/icons';
 import { Badge, Button, cx, EmptyState, Notice, PageHeader, PageLoader, Section } from '../components/ui';
 import { api, errorMessage, keys } from '../lib/api';
 import { isWeekStart } from '../lib/week';
 
-const KINDS: Record<PrepTaskDto['kind'], { emoji: string; label: string }> = {
-  batch: { emoji: '🍚', label: 'Auf Vorrat kochen' },
-  chop: { emoji: '🔪', label: 'Schnippeln' },
-  cook: { emoji: '🍳', label: 'Vorkochen' },
-  store: { emoji: '🥡', label: 'Abfüllen' },
+const KINDS: Record<PrepTaskDto['kind'], { icon: IconName; label: string }> = {
+  batch: { icon: 'pot', label: 'Auf Vorrat kochen' },
+  chop: { icon: 'knife', label: 'Schnippeln' },
+  cook: { icon: 'pan', label: 'Vorkochen' },
+  store: { icon: 'box', label: 'Abfüllen' },
 };
 
 const weekdayOf = (date: string) => WEEKDAYS[weekdayIndex(date)] ?? '';
@@ -82,7 +82,7 @@ function PrepSessionView({ weekStart }: { weekStart: string }) {
           <PrepTimeline weekStart={weekStart} session={session} />
         ) : (
           <EmptyState
-            emoji="🥡"
+            icon="box"
             title="Diese Woche gibt es nichts vorzukochen"
             action={
               <Link
@@ -156,7 +156,7 @@ function PrepTimeline({ weekStart, session }: { weekStart: string; session: Prep
                       isDone ? 'bg-forest-800 text-white' : 'bg-accent-soft',
                     )}
                   >
-                    {isDone ? <Icon name="check" size={20} strokeWidth={3} /> : kind.emoji}
+                    {isDone ? <Icon name="check" size={20} strokeWidth={3} /> : <Icon name={kind.icon} size={20} />}
                   </span>
                   {index < tasks.length - 1 ? <span className="bg-forest-200 my-1 w-0.5 flex-1 rounded-full" /> : null}
                 </div>

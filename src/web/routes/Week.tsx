@@ -243,7 +243,7 @@ export function WeekPage() {
             </div>
           ) : null}
 
-          <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_19rem] lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_24.75rem]">
+          <div className="md:grid md:flex-1 md:grid-cols-2 lg:min-h-0 lg:grid-cols-[minmax(0,11fr)_minmax(0,9fr)]">
             <div ref={dish} className="flex min-w-0 scroll-mt-2 flex-col lg:min-h-0">
               {shownEntry ? (
                 <DishPanel
@@ -372,13 +372,17 @@ interface DayInfo {
 
 const DAY_ABBR = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 
-/** Side by side on a low screen (a tablet in landscape) the dish has room for the essentials only; the rest waits in the recipe. */
-const ROOMY = 'lg:[@media(max-height:899px)]:hidden';
+/** On a phone and side by side on a low screen (a tablet in landscape) the dish shows the essentials only; the rest waits in the recipe. */
+const ROOMY = 'max-md:hidden lg:[@media(max-height:899px)]:hidden';
 /** On a very low screen (small laptop, tablet browser with its bars) the picture and the title give way to the facts. */
 const LOW_PHOTO = 'lg:[@media(max-height:759px)]:h-[32%]';
-const LOW_HIDE = 'lg:[@media(max-height:759px)]:hidden';
+const LOW_HIDE = 'lg:[@media(max-height:859px)]:hidden';
 const LOW_ONE_LINE = 'lg:[@media(max-height:759px)]:line-clamp-1';
-const TITLE_BY_HEIGHT = 'lg:[@media(max-height:759px)]:line-clamp-2 lg:[@media(max-height:759px)]:text-3xl xl:[@media(min-height:860px)]:text-5xl';
+const LOW_HIDE_FACT = 'lg:max-xl:[@media(max-height:759px)]:hidden';
+const TITLE_BY_HEIGHT = 'lg:[@media(max-height:759px)]:line-clamp-2 lg:[@media(max-height:759px)]:text-2xl xl:[@media(min-height:860px)]:text-4xl';
+/** The week rows shrink on a very low screen, so that all seven days stay in view. */
+const LOW_ROW = 'lg:[@media(max-height:759px)]:min-h-14!';
+const LOW_THUMB = 'lg:[@media(max-height:759px)]:h-11! lg:[@media(max-height:759px)]:w-16!';
 
 /** The dish a day is known by: the freshly cooked dinner before other meals and before leftovers. */
 const mainEntry = (entries: readonly PlanEntryDto[]): PlanEntryDto | null =>
@@ -394,9 +398,9 @@ function budgetLeft(stats: PlanDto['stats']): { text: string; over: boolean } {
 }
 
 // ------------------------------------------------------------------ left: the dish of the chosen day
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
-    <div>
+    <div className={className}>
       <dt className="text-muted text-sm">{label}</dt>
       <dd className="flex min-h-11 items-center text-xl font-bold tabular-nums">{children}</dd>
     </div>
@@ -429,13 +433,13 @@ function DishPanel({
   const pill = 'inline-flex items-center justify-center rounded-full font-semibold transition-colors';
   return (
     <article className="animate-fade-up flex min-w-0 flex-col lg:min-h-0 lg:flex-1" aria-busy={busy || undefined}>
-      <Link to={`/rezepte/${recipe.id}`} className={cx('relative block shrink-0 lg:h-[42%] lg:min-h-40', LOW_PHOTO)} tabIndex={-1} aria-hidden="true">
-        <RecipeImage recipe={recipe} eager className="aspect-[16/9] w-full lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
+      <Link to={`/rezepte/${recipe.id}`} className={cx('relative block shrink-0 lg:h-[38%] lg:min-h-40', LOW_PHOTO)} tabIndex={-1} aria-hidden="true">
+        <RecipeImage recipe={recipe} eager className="aspect-[5/2] w-full md:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
       </Link>
 
       <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div>
-          <h2 className={cx('text-3xl leading-[1.05] font-extrabold sm:text-4xl', TITLE_BY_HEIGHT)}>
+          <h2 className={cx('text-2xl leading-[1.08] font-extrabold sm:text-3xl', TITLE_BY_HEIGHT)}>
             <Link to={`/rezepte/${recipe.id}`} className="hover:underline">
               {recipe.title}
             </Link>
@@ -460,7 +464,7 @@ function DishPanel({
           </div>
         </div>
 
-        <dl className="border-line flex flex-wrap items-start gap-x-5 gap-y-1 border-y py-2 xl:gap-x-7">
+        <dl className="border-line flex flex-wrap items-start gap-x-4 gap-y-1 border-y py-2 xl:gap-x-7">
           <Fact label="Zeit">{recipe.totalMin > 0 ? `${recipe.totalMin} Min` : 'offen'}</Fact>
           <div>
             <dt className="text-muted text-sm">Portionen</dt>
@@ -484,7 +488,7 @@ function DishPanel({
             </Fact>
           ) : null}
           {recipe.proteinG !== null ? (
-            <Fact label="Eiweiß">
+            <Fact label="Eiweiß" className={LOW_HIDE_FACT}>
               {recipe.nutritionEstimated ? 'ca. ' : ''}
               {Math.round(recipe.proteinG)} g
             </Fact>
@@ -607,9 +611,9 @@ function WeekColumn({
   const row = (active: boolean) =>
     cx('w-full rounded-xl px-2 text-left transition-colors', active ? 'bg-forest-900 text-white' : 'hover:bg-forest-100');
   return (
-    <aside aria-label="Die Woche" className="bg-forest-50 flex flex-col px-2 pt-2 pb-3 sm:px-4 lg:min-h-0">
+    <aside aria-label="Die Woche" className="bg-forest-50 @container flex flex-col px-2 pt-2 pb-3 sm:px-4 lg:min-h-0">
       <div className="flex items-center justify-between gap-2 pb-1 pl-2">
-        <h2 className="text-xl font-extrabold">Die Woche</h2>
+        <h2 className="text-2xl font-extrabold">Die Woche</h2>
         <IconButton icon="plus" label="Gericht hinzufügen" onClick={() => onAdd(selectedDate, 'dinner')} />
       </div>
       <ol className="flex flex-col gap-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -624,9 +628,9 @@ function WeekColumn({
                   type="button"
                   aria-current={active ? 'true' : undefined}
                   onClick={() => onSelect(day.date, entry.id)}
-                  className={cx(row(active), 'grid min-h-14 grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1')}
+                  className={cx(row(active), 'grid min-h-20 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 py-1', LOW_ROW)}
                 >
-                  <RecipeImage recipe={recipe} eager className="h-11 w-16 rounded-lg" />
+                  <RecipeImage recipe={recipe} eager className={cx('h-16 w-22 rounded-xl @lg:h-[4.5rem] @lg:w-26', LOW_THUMB)} />
                   <span className="min-w-0">
                     <span className={cx('block truncate text-sm font-semibold tabular-nums md:max-lg:whitespace-normal', active ? 'text-forest-100' : 'text-muted')}>
                       {shortDay(day, today)}
@@ -634,7 +638,7 @@ function WeekColumn({
                       {entry.leftoverOf ? ' · Reste' : ''}
                       {recipe.totalMin > 0 ? ` · ${recipe.totalMin} Min` : ''} · <span className="whitespace-nowrap">ca. {formatCents(entry.costCents)}</span>
                     </span>
-                    <span className={cx('line-clamp-2 leading-tight font-bold', LOW_ONE_LINE)}>{recipe.title}</span>
+                    <span className={cx('line-clamp-2 leading-snug font-bold @md:text-lg', LOW_ONE_LINE)}>{recipe.title}</span>
                   </span>
                   <span className={active ? 'text-forest-100' : 'text-muted'}>
                     {entry.cooked ? (
@@ -666,7 +670,7 @@ function WeekColumn({
                 onClick={() => onSelect(day.date, null)}
                 className={cx(
                   row(day.date === selectedDate),
-                  'min-h-11 text-sm font-semibold',
+                  'min-h-11 font-semibold',
                   day.date === selectedDate ? '' : 'text-muted',
                 )}
               >
@@ -678,7 +682,7 @@ function WeekColumn({
       </ol>
 
       <div className="shrink-0 pt-2">
-        <div className="border-forest-200 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t px-2 pt-2.5 md:max-lg:grid-cols-1">
+        <div className="border-forest-200 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t px-2 pt-2.5 @lg:grid-cols-4">
           <div>
             <h3 className="section-title">Budget</h3>
             <p className={cx('text-lg leading-tight font-bold tabular-nums', budget.over && 'text-danger')}>{budget.text}</p>

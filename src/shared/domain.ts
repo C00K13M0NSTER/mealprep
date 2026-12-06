@@ -19,66 +19,66 @@ export type StoreKey = (typeof STORES)[number]['key'];
 export const STORE_KEYS = STORES.map((s) => s.key) as [StoreKey, ...StoreKey[]];
 
 export const DIETS = [
-  { key: 'omnivore', label: 'Ich esse alles', emoji: '🍽️' },
-  { key: 'pescetarian', label: 'Pescetarisch', emoji: '🐟' },
-  { key: 'vegetarian', label: 'Vegetarisch', emoji: '🥕' },
-  { key: 'vegan', label: 'Vegan', emoji: '🌿' },
-  { key: 'keto', label: 'Keto', emoji: '🥑' },
+  { key: 'omnivore', label: 'Ich esse alles', icon: 'utensils' },
+  { key: 'pescetarian', label: 'Pescetarisch', icon: 'fish' },
+  { key: 'vegetarian', label: 'Vegetarisch', icon: 'carrot' },
+  { key: 'vegan', label: 'Vegan', icon: 'leaf' },
+  { key: 'keto', label: 'Keto', icon: 'avocado' },
 ] as const;
 export type DietKey = (typeof DIETS)[number]['key'];
 export const DIET_KEYS = DIETS.map((d) => d.key) as [DietKey, ...DietKey[]];
 
 export const RESTRICTIONS = [
-  { key: 'low_fodmap', label: 'Low FODMAP', emoji: '🥒' },
-  { key: 'halal', label: 'Halal', emoji: '🕌' },
-  { key: 'kosher', label: 'Koscher', emoji: '✡️' },
-  { key: 'no_pork', label: 'Ohne Schwein', emoji: '🥓' },
-  { key: 'no_beef', label: 'Ohne Rind', emoji: '🥩' },
-  { key: 'no_lamb', label: 'Ohne Lamm', emoji: '🐑' },
-  { key: 'no_seed_oils', label: 'Ohne Saatenöle', emoji: '🫒' },
+  { key: 'low_fodmap', label: 'Low FODMAP', icon: 'cucumber' },
+  { key: 'halal', label: 'Halal', icon: 'moon' },
+  { key: 'kosher', label: 'Koscher', icon: 'hexagram' },
+  { key: 'no_pork', label: 'Ohne Schwein', icon: 'pig' },
+  { key: 'no_beef', label: 'Ohne Rind', icon: 'cow' },
+  { key: 'no_lamb', label: 'Ohne Lamm', icon: 'sheep' },
+  { key: 'no_seed_oils', label: 'Ohne Saatenöle', icon: 'bottle' },
 ] as const;
 export type RestrictionKey = (typeof RESTRICTIONS)[number]['key'];
 export const RESTRICTION_KEYS = RESTRICTIONS.map((d) => d.key) as [RestrictionKey, ...RestrictionKey[]];
 
 export const ALLERGIES = [
-  { key: 'gluten_free', label: 'Glutenfrei', emoji: '🌾' },
-  { key: 'dairy_free', label: 'Milchfrei', emoji: '🥛' },
-  { key: 'nut_allergy', label: 'Nussallergie', emoji: '🥜' },
-  { key: 'no_seafood', label: 'Ohne Meeresfrüchte', emoji: '🦐' },
-  { key: 'no_fish', label: 'Ohne Fisch', emoji: '🐟' },
+  { key: 'gluten_free', label: 'Glutenfrei', icon: 'wheat' },
+  { key: 'dairy_free', label: 'Milchfrei', icon: 'milk' },
+  { key: 'nut_allergy', label: 'Nussallergie', icon: 'nut' },
+  { key: 'no_seafood', label: 'Ohne Meeresfrüchte', icon: 'shrimp' },
+  { key: 'no_fish', label: 'Ohne Fisch', icon: 'fish' },
 ] as const;
 export type AllergyKey = (typeof ALLERGIES)[number]['key'];
 export const ALLERGY_KEYS = ALLERGIES.map((d) => d.key) as [AllergyKey, ...AllergyKey[]];
 
 export const GOALS = [
-  { key: 'more_protein', label: 'Mehr Protein', emoji: '💪' },
-  { key: 'healthy', label: 'Gesund', emoji: '🥗' },
-  { key: 'low_carb', label: 'Low Carb', emoji: '🥦' },
-  { key: 'less_fat', label: 'Weniger Fett', emoji: '🫧' },
-  { key: 'low_calorie', label: 'Kalorienarm', emoji: '🔥' },
-  { key: 'less_sugar', label: 'Weniger Zucker', emoji: '🍬' },
-  { key: 'high_fiber', label: 'Ballaststoffreich', emoji: '🌾' },
-  { key: 'anti_inflammatory', label: 'Entzündungshemmend', emoji: '🫚' },
-  { key: 'less_meat', label: 'Weniger Fleisch', emoji: '🌱' },
-  { key: 'more_meat', label: 'Mehr Fleisch', emoji: '🍖' },
-  { key: 'quick', label: 'Schnell', emoji: '⚡' },
-  { key: 'family_favorites', label: 'Familienlieblinge', emoji: '👨‍👩‍👧' },
-  { key: 'soulfood', label: 'Soulfood', emoji: '🍲' },
-  { key: 'meal_prep', label: 'Vorkochen', emoji: '🥡' },
-  { key: 'macro_goals', label: 'Makro-Ziele', emoji: '🎯' },
+  { key: 'more_protein', label: 'Mehr Protein', icon: 'dumbbell' },
+  { key: 'healthy', label: 'Gesund', icon: 'apple' },
+  { key: 'low_carb', label: 'Low Carb', icon: 'broccoli' },
+  { key: 'less_fat', label: 'Weniger Fett', icon: 'droplet' },
+  { key: 'low_calorie', label: 'Kalorienarm', icon: 'flame' },
+  { key: 'less_sugar', label: 'Weniger Zucker', icon: 'candy' },
+  { key: 'high_fiber', label: 'Ballaststoffreich', icon: 'wheat' },
+  { key: 'anti_inflammatory', label: 'Entzündungshemmend', icon: 'shield' },
+  { key: 'less_meat', label: 'Weniger Fleisch', icon: 'leaf' },
+  { key: 'more_meat', label: 'Mehr Fleisch', icon: 'steak' },
+  { key: 'quick', label: 'Schnell', icon: 'zap' },
+  { key: 'family_favorites', label: 'Familienlieblinge', icon: 'users' },
+  { key: 'soulfood', label: 'Soulfood', icon: 'pot' },
+  { key: 'meal_prep', label: 'Vorkochen', icon: 'box' },
+  { key: 'macro_goals', label: 'Makro-Ziele', icon: 'target' },
 ] as const;
 export type GoalKey = (typeof GOALS)[number]['key'];
 export const GOAL_KEYS = GOALS.map((d) => d.key) as [GoalKey, ...GoalKey[]];
 
 export const EQUIPMENT = [
-  { key: 'stove', label: 'Herd', emoji: '🍳' },
-  { key: 'oven', label: 'Backofen', emoji: '♨️' },
-  { key: 'airfryer', label: 'Airfryer', emoji: '🌬️' },
-  { key: 'microwave', label: 'Mikrowelle', emoji: '📡' },
-  { key: 'thermomix', label: 'Thermomix', emoji: '🌀' },
-  { key: 'slow_cooker', label: 'Slow Cooker', emoji: '🍯' },
-  { key: 'grill', label: 'Grill', emoji: '🔥' },
-  { key: 'blender', label: 'Mixer', emoji: '🥤' },
+  { key: 'stove', label: 'Herd', icon: 'pan' },
+  { key: 'oven', label: 'Backofen', icon: 'oven' },
+  { key: 'airfryer', label: 'Airfryer', icon: 'airfryer' },
+  { key: 'microwave', label: 'Mikrowelle', icon: 'microwave' },
+  { key: 'thermomix', label: 'Thermomix', icon: 'foodProcessor' },
+  { key: 'slow_cooker', label: 'Slow Cooker', icon: 'slowCooker' },
+  { key: 'grill', label: 'Grill', icon: 'grill' },
+  { key: 'blender', label: 'Mixer', icon: 'blender' },
 ] as const;
 export type EquipmentKey = (typeof EQUIPMENT)[number]['key'];
 export const EQUIPMENT_KEYS = EQUIPMENT.map((d) => d.key) as [EquipmentKey, ...EquipmentKey[]];
@@ -142,18 +142,18 @@ export const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freita
 
 /** Supermarket aisle categories, in walking order. */
 export const CATEGORIES = [
-  { key: 'produce', label: 'Obst & Gemüse', emoji: '🥬' },
-  { key: 'bakery', label: 'Brot & Backwaren', emoji: '🥖' },
-  { key: 'meat_fish', label: 'Fleisch & Fisch', emoji: '🥩' },
-  { key: 'dairy', label: 'Kühlregal', emoji: '🧀' },
-  { key: 'frozen', label: 'Tiefkühl', emoji: '🧊' },
-  { key: 'dry', label: 'Trockenware', emoji: '🍝' },
-  { key: 'canned', label: 'Konserven & Gläser', emoji: '🥫' },
-  { key: 'spices', label: 'Gewürze & Öle', emoji: '🧂' },
-  { key: 'sauces', label: 'Saucen & Würzmittel', emoji: '🍯' },
-  { key: 'baking', label: 'Backzutaten & Nüsse', emoji: '🌰' },
-  { key: 'drinks', label: 'Getränke', emoji: '🧃' },
-  { key: 'other', label: 'Sonstiges', emoji: '🛒' },
+  { key: 'produce', label: 'Obst & Gemüse', icon: 'apple' },
+  { key: 'bakery', label: 'Brot & Backwaren', icon: 'bread' },
+  { key: 'meat_fish', label: 'Fleisch & Fisch', icon: 'steak' },
+  { key: 'dairy', label: 'Kühlregal', icon: 'cheese' },
+  { key: 'frozen', label: 'Tiefkühl', icon: 'snowflake' },
+  { key: 'dry', label: 'Trockenware', icon: 'sack' },
+  { key: 'canned', label: 'Konserven & Gläser', icon: 'can' },
+  { key: 'spices', label: 'Gewürze & Öle', icon: 'shaker' },
+  { key: 'sauces', label: 'Saucen & Würzmittel', icon: 'bottle' },
+  { key: 'baking', label: 'Backzutaten & Nüsse', icon: 'nut' },
+  { key: 'drinks', label: 'Getränke', icon: 'glass' },
+  { key: 'other', label: 'Sonstiges', icon: 'cart' },
 ] as const;
 export type CategoryKey = (typeof CATEGORIES)[number]['key'];
 export const CATEGORY_KEYS = CATEGORIES.map((d) => d.key) as [CategoryKey, ...CategoryKey[]];
@@ -266,9 +266,9 @@ export type ActivityKey = (typeof ACTIVITY_LEVELS)[number]['key'];
 export const ACTIVITY_KEYS = ACTIVITY_LEVELS.map((d) => d.key) as [ActivityKey, ...ActivityKey[]];
 
 export const FITNESS_GOALS = [
-  { key: 'lose', label: 'Abnehmen', emoji: '🔥' },
-  { key: 'maintain', label: 'Gewicht halten', emoji: '⚖️' },
-  { key: 'gain', label: 'Muskeln aufbauen', emoji: '💪' },
+  { key: 'lose', label: 'Abnehmen', icon: 'flame' },
+  { key: 'maintain', label: 'Gewicht halten', icon: 'scale' },
+  { key: 'gain', label: 'Muskeln aufbauen', icon: 'dumbbell' },
 ] as const;
 export type FitnessGoalKey = (typeof FITNESS_GOALS)[number]['key'];
 export const FITNESS_GOAL_KEYS = FITNESS_GOALS.map((d) => d.key) as [FitnessGoalKey, ...FitnessGoalKey[]];

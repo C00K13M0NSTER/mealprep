@@ -6,6 +6,7 @@ import type { TasteEntry } from '../../shared/schemas';
 import type { CatalogItemDto, MemberDto, SettingsDto, TasteProfileDto } from '../../shared/types';
 import { formatAmount } from '../../shared/units';
 import { Icon } from '../components/icons';
+import { MemberAvatar } from '../components/member';
 import { Badge, Button, Chip, cx, Field, IconButton, Notice, PageHeader, PageLoader, Section, Toggle, useToast } from '../components/ui';
 import { api, errorMessage, keys, SESSION_CACHE_KEY, type BringList } from '../lib/api';
 import { usePreferences } from '../lib/preferences';
@@ -150,8 +151,8 @@ function MemberAllergies({ settings, setMembers }: { settings: SettingsDto; setM
       <ul className="flex flex-col gap-4">
         {settings.members.map((member) => (
           <li key={member.id}>
-            <p className="mb-2 font-semibold">
-              <span aria-hidden="true">{member.avatar ?? '🧑'} </span>
+            <p className="mb-2 flex items-center gap-2 font-semibold">
+              <MemberAvatar member={member} size="sm" />
               {member.name}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -160,7 +161,7 @@ function MemberAllergies({ settings, setMembers }: { settings: SettingsDto; setM
                 return (
                   <Chip
                     key={allergy.key}
-                    emoji={allergy.emoji}
+                    icon={allergy.icon}
                     selected={selected}
                     onToggle={() =>
                       save.mutate({

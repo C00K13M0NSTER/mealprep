@@ -13,7 +13,7 @@ Audience and job: one family. iPad in landscape on the kitchen counter, phone on
 
 Constraints: forest green and lime stay (CLAUDE.md 6.4). German UI. Touch targets 44 px. Fonts self-hosted. No new runtime dependency. All existing plan actions keep working.
 
-Unresolved: move Vorrat into Einkauf on phones; final app name; emoji as icons in onboarding options, empty states and shopping category headings (pages outside this redesign, the option emoji come from the onboarding definition and need a decision of their own).
+Decided by the user on 2026-12-06: no emoji anywhere, drawn icons instead; Vorrat moves into Einkauf (five destinations); the week list gets more weight and the dish of the day may be smaller. Unresolved: final app name.
 
 ## Direction contract
 
@@ -23,7 +23,7 @@ OWN-WORLD: White page, forest green top bar, pale green week column. Lime does t
 
 STORY: Opening the app answers "what is there today" with picture, title, time and the reason for the dish; one tap starts cooking. The column shows every day with picture, time and price, what is cooked or locked, and what is left of the budget. Tapping a day puts it on the left.
 
-FIRST VIEWPORT: Top bar 60 px with wordmark and six destinations. Below it one row: week switcher on the left, plan tools, confirm and shopping list on the right. Left two thirds: photo across the full width, under it the title at display size, the day line, facts, reason, and the actions pinned at the bottom with "Jetzt kochen" in lime. Right third on a pale green ground: heading "Die Woche", seven day rows with thumbnail, the chosen day filled forest green, and at the foot budget, nutrition, store and plan status.
+FIRST VIEWPORT: Top bar 60 px with wordmark and five destinations. Below it one row: week switcher on the left, plan tools, confirm and shopping list on the right. Left, a little more than half: photo across the full width, under it the title at display size, the day line, facts, reason, and the actions pinned at the bottom with "Jetzt kochen" in lime. Right, a little less than half, on a pale green ground: heading "Die Woche", seven day rows with a large thumbnail, the chosen day filled forest green, and at the foot budget, nutrition, store and plan status.
 
 FORM: Cookbook page with a contents column; candidate 1 of the grounded structure list, dealt in the surface round and chosen by the user. seed:b41a66b83e574eb7
 

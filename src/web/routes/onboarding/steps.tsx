@@ -28,6 +28,7 @@ import { findNearbyStores, StoreLookupError } from '../../../shared/storesNearby
 import type { MemberDto, NearbyStoreDto, SettingsDto } from '../../../shared/types';
 import { formatCents } from '../../../shared/units';
 import { Icon } from '../../components/icons';
+import { AVATAR_TINTS, avatarTint, MemberAvatar } from '../../components/member';
 import { branchAddress, formatDistance, StoreLogo } from '../../components/stores';
 import { Button, Chip, cx, Field, IconButton, Notice, Stepper, Toggle, useToast } from '../../components/ui';
 import { api, errorMessage, keys } from '../../lib/api';
@@ -236,8 +237,6 @@ export function StoresStep({ settings, update }: StepProps) {
   );
 }
 // ------------------------------------------------------------------ members
-const AVATARS = ['🧑', '👩', '👨', '🧒', '👧', '👦', '👵', '👴'];
-
 function memberInput(member: MemberDto, patch: Partial<MemberInput> = {}): MemberInput {
   return {
     name: member.name,
@@ -264,7 +263,7 @@ export function MembersEditor({ settings, setMembers }: Pick<StepProps, 'setting
         name: kind === 'adult' ? `Person ${count}` : `Kind ${count}`,
         kind,
         portionFactor: kind === 'adult' ? 1 : 0.5,
-        avatar: kind === 'adult' ? '🧑' : '🧒',
+        avatar: null,
         dislikes: [],
         allergies: [],
       });
@@ -293,14 +292,15 @@ export function MembersEditor({ settings, setMembers }: Pick<StepProps, 'setting
           <li key={member.id} className="border-line flex flex-wrap items-center gap-3 rounded-2xl border bg-white p-3">
             <button
               type="button"
-              aria-label={`Symbol für ${member.name} ändern`}
-              className="bg-forest-50 flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl"
+              aria-label={`Farbe für ${member.name} ändern`}
+              className="shrink-0 rounded-full"
               onClick={() => {
-                const next = AVATARS[(AVATARS.indexOf(member.avatar ?? '') + 1) % AVATARS.length] ?? '🧑';
+                const index = AVATAR_TINTS.findIndex((tint) => tint.key === avatarTint(member).key);
+                const next = AVATAR_TINTS[(index + 1) % AVATAR_TINTS.length]!.key;
                 save.mutate({ member, patch: { avatar: next } });
               }}
             >
-              <span aria-hidden="true">{member.avatar ?? '🧑'}</span>
+              <MemberAvatar member={member} size="lg" />
             </button>
             <label className="min-w-36 flex-1">
               <span className="sr-only">Name</span>
@@ -409,7 +409,7 @@ export function DietStep({ settings, update }: StepProps) {
     <div>
       <Group title="Eure Ernährung">
         {DIETS.map((diet) => (
-          <Chip key={diet.key} emoji={diet.emoji} selected={settings.diet === diet.key} onToggle={() => update({ diet: diet.key })}>
+          <Chip key={diet.key} icon={diet.icon} selected={settings.diet === diet.key} onToggle={() => update({ diet: diet.key })}>
             {diet.label}
           </Chip>
         ))}
@@ -418,7 +418,7 @@ export function DietStep({ settings, update }: StepProps) {
         {RESTRICTIONS.map((item) => (
           <Chip
             key={item.key}
-            emoji={item.emoji}
+            icon={item.icon}
             selected={settings.restrictions.includes(item.key)}
             onToggle={() => update({ restrictions: toggle(settings.restrictions, item.key) })}
           >
@@ -430,7 +430,7 @@ export function DietStep({ settings, update }: StepProps) {
         {ALLERGIES.map((item) => (
           <Chip
             key={item.key}
-            emoji={item.emoji}
+            icon={item.icon}
             selected={settings.allergies.includes(item.key)}
             onToggle={() => update({ allergies: toggle(settings.allergies, item.key) })}
           >
@@ -457,7 +457,7 @@ export function GoalsStep({ settings, update }: StepProps) {
         {GOALS.map((goal) => (
           <Chip
             key={goal.key}
-            emoji={goal.emoji}
+            icon={goal.icon}
             selected={settings.goals.includes(goal.key)}
             onToggle={() => {
               const goals = toggle(settings.goals, goal.key);
@@ -631,9 +631,7 @@ export function EquipmentStep({ settings, update }: StepProps) {
                     selected ? 'border-forest-800 bg-white shadow-(--shadow-card)' : 'border-transparent bg-white/60 text-muted',
                   )}
                 >
-                  <span className={cx('text-4xl', !selected && 'opacity-50 grayscale')} aria-hidden="true">
-                    {device.emoji}
-                  </span>
+                  <Icon name={device.icon} size={36} strokeWidth={1.75} className={cx(!selected && 'opacity-50')} />
                   {device.label}
                   {selected ? (
                     <span className="bg-accent text-forest-950 absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full">
@@ -706,7 +704,7 @@ export function DislikesStep({ settings, setMembers }: StepProps) {
                 m.id === member.id ? 'bg-accent text-forest-950' : 'border-line border bg-white',
               )}
             >
-              <span aria-hidden="true">{m.avatar ?? '🧑'}</span>
+              <MemberAvatar member={m} size="sm" />
               {m.name}
               {m.dislikes.length ? <span className="text-sm opacity-70">({m.dislikes.length})</span> : null}
             </button>
@@ -886,7 +884,7 @@ export function MixStep({ settings, update }: StepProps) {
               return (
                 <Chip
                   key={recipe.id}
-                  emoji="⭐"
+                  icon="star"
                   selected={selected}
                   disabled={!selected && settings.inspiredBy.recipeIds.length >= 8}
                   onToggle={() => update({ inspiredBy: { ...settings.inspiredBy, recipeIds: toggle(settings.inspiredBy.recipeIds, recipe.id) } })}

@@ -104,16 +104,16 @@ export function Chip({
   selected,
   onToggle,
   children,
-  emoji,
   icon,
+  leading,
   disabled,
 }: {
   selected: boolean;
   onToggle: () => void;
   children: ReactNode;
-  emoji?: string;
-  /** A drawn icon instead of an emoji. */
   icon?: IconName;
+  /** Something other than an icon in front of the label, e.g. a person's avatar. */
+  leading?: ReactNode;
   disabled?: boolean;
 }) {
   return (
@@ -133,10 +133,10 @@ export function Chip({
           <Icon name="check" size={13} strokeWidth={3} />
         </span>
       ) : icon ? (
-        <Icon name={icon} size={16} />
-      ) : emoji ? (
-        <span aria-hidden="true">{emoji}</span>
-      ) : null}
+        <Icon name={icon} size={18} className="text-forest-700" />
+      ) : (
+        (leading ?? null)
+      )}
       {children}
     </button>
   );
@@ -209,12 +209,12 @@ export function Notice({
   );
 }
 
-export function EmptyState({ emoji, title, children, action }: { emoji?: string; title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ icon, title, children, action }: { icon?: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-      {emoji ? (
-        <div className="text-5xl" aria-hidden="true">
-          {emoji}
+      {icon ? (
+        <div className="bg-forest-50 text-forest-700 flex h-16 w-16 items-center justify-center rounded-full" aria-hidden="true">
+          <Icon name={icon} size={30} strokeWidth={1.75} />
         </div>
       ) : null}
       <h2 className="text-xl">{title}</h2>

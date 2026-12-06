@@ -343,9 +343,9 @@ All `h1` to `h3` are bold, tightened by -0.025em and set with `text-wrap: balanc
 
 ## Layout
 
-**Shell.** From 1024 px (`lg`) a forest top bar of 60 px (3.75rem) holds the wordmark, six destinations and the household name; the content sits below it. Under 1024 px the bar is gone and a fixed white tab bar with a hairline on top carries the same six destinations (tabs 56 px high, plus a bottom padding of 0.5rem or the safe-area inset, whichever is larger). A skip link "Zum Inhalt springen" is the first focusable element.
+**Shell.** From 1024 px (`lg`) a forest top bar of 60 px (3.75rem) holds the wordmark, five destinations ("Woche", "Rezepte", "Einkauf", "Fitness", "Profil") and the household name; the content sits below it. Under 1024 px the bar is gone and a fixed white tab bar with a hairline on top carries the same five destinations (tabs 56 px high, plus a bottom padding of 0.5rem or the safe-area inset, whichever is larger). The pantry ("Vorrat") has no destination of its own: it sits inside "Einkauf", where a two-part switch ("Einkaufsliste", "Vorrat") leads the page and "Einkauf" stays lit on both. A skip link "Zum Inhalt springen" is the first focusable element.
 
-**Week page.** From 1024 px the page fills the viewport below the bar (`100dvh - 3.75rem`, max width 94rem) and nothing scrolls as a whole. One tool row (week switcher left; plan tools, confirm and shopping list right) sits above a two-column grid: the dish takes the flexible left side, the week takes a fixed 24.75rem column on the right. In the dish column the photo takes 42 % of the height (at least 10rem; 32 % when the screen is under 760 px high), the text scrolls on its own, and the action row stays pinned at the bottom. In the week column only the list of days scrolls; the totals stay at the foot. On a low landscape screen (1024 px wide and under 900 px high) the description and the "Inspiriert von" line are left out, so the essentials fit. From 768 px to 1024 px (a tablet in portrait) the two columns stay side by side with a 19rem week column that runs down to the bottom tab bar, and the page scrolls as a whole. Under 768 px they stack, dish first with a 16:9 photo, then the week; the action row sticks above the tab bar with icon-only secondary actions, and choosing a day scrolls the dish back into view.
+**Week page.** From 1024 px the page fills the viewport below the bar (`100dvh - 3.75rem`, max width 94rem) and nothing scrolls as a whole. One tool row (week switcher left; plan tools, confirm and shopping list right) sits above a two-column grid: dish and week share the width 11 to 9, so the week reads as an equal half and not as a side note. In the dish column the photo takes 38 % of the height (at least 10rem; 32 % when the screen is under 760 px high), the text scrolls on its own, and the action row stays pinned at the bottom. In the week column only the list of days scrolls; the totals stay at the foot. On a low landscape screen (1024 px wide and under 900 px high) the description and the "Inspiriert von" line are left out, so the essentials fit. From 768 px to 1024 px (a tablet in portrait) the two columns share the width half and half, the week column runs down to the bottom tab bar, and the page scrolls as a whole. Under 768 px they stack: the dish is kept short (a 5:2 photo, title, facts and the reason; the description waits in the recipe) so the week starts on the first screen; the action row sticks above the tab bar with icon-only secondary actions, and choosing a day scrolls the dish back into view.
 
 **Inherited pages.** A centred column of at most 72rem with 1rem side padding (1.5rem from 640 px), 1.25rem above and 7rem below to clear the tab bar (2.5rem from 1024 px). Content is grouped in bordered white cards with 1.25rem padding (1.5rem from 640 px). Onboarding, cook mode and the wide dialog use a narrower 48rem measure.
 
@@ -354,7 +354,7 @@ All `h1` to `h3` are bold, tightened by -0.025em and set with `text-wrap: balanc
 **Spacing rhythm.** A 0.25rem base. Gaps between controls are 0.5rem, between related blocks 0.75rem, between cards and grid cells 1rem to 1.25rem. Side padding is 1rem on phones and 1.5rem from 640 px (1.75rem for the dish text). Rows in the week column sit 0.125rem apart, so the list reads as one block.
 
 ### Named Rules
-**The 44 Rule.** Every control is at least 2.75rem (44 px) high: small buttons, icon buttons, chips, inputs and list rows at 44 px, default buttons at 48 px, large buttons and week rows at 56 px.
+**The 44 Rule.** Every control is at least 2.75rem (44 px) high: small buttons, icon buttons, chips, inputs and list rows at 44 px, default buttons at 48 px, large buttons at 56 px, week rows at 80 px (56 px on a screen under 760 px high).
 
 **Not settled:** the toggle track is 32 px high inside a 44 px row (its label toggles it too).
 
@@ -374,13 +374,13 @@ Flat. Surfaces are told apart by their ground (white, Pale Green, Forest Green) 
 
 ## Shapes
 
-Three kinds of corner. **Pills** (fully round) for everything that acts, filters or labels: buttons, icon buttons, chips, badges, navigation items, toasts, progress bars, the count on the shopping link. **Rounded rectangles** for things that hold content, growing with the size of the thing: 0.5rem for the thumbnail in a week row, 0.75rem for inputs and week rows, 1rem for cards, notices and boxed options, 1.5rem for the dialog and the large choice tiles (rating, PIN keys, onboarding tiles). **Square corners** for the dish photo on the week page, which runs edge to edge without frame, radius or shadow.
+Three kinds of corner. **Pills** (fully round) for everything that acts, filters or labels: buttons, icon buttons, chips, badges, navigation items, toasts, progress bars, the count on the shopping link. **Rounded rectangles** for things that hold content, growing with the size of the thing: 0.75rem for inputs, week rows and their thumbnails, 1rem for cards, notices and boxed options, 1.5rem for the dialog and the large choice tiles (rating, PIN keys, onboarding tiles). **Square corners** for the dish photo on the week page, which runs edge to edge without frame, radius or shadow.
 
 Borders are 1 px hairlines. A 2 px border appears only on choice tiles and option buttons, on the PIN dots and on the outlined controls of cook mode. The keyboard focus is a 3 px solid outline with 2 px offset (flush on inputs), Fir Green on light grounds and Lime in the top bar and in cook mode.
 
-Icons are one outline set drawn on a 24 px grid with a 2 px stroke, round caps and joins, in the current text colour (`src/web/components/icons.tsx`). Sizes in use: 16 px in small buttons, 18 px in default buttons, 20 px in icon buttons, 22 px in the tab bar. The wordmark is a 30 px Lime tile with rounded corners holding a Forest Green pot, followed by "Mealprep" at weight 800.
+Icons are one outline set drawn on a 24 px grid with a 2 px stroke, round caps and joins, in the current text colour (`src/web/components/icons.tsx`). Sizes in use: 16 px in small buttons, 18 px in default buttons and chips, 20 px in icon buttons and category headings, 22 px in the tab bar, 30 px in the round ground of an empty state, 36 px on the kitchen tiles. Emoji are not used anywhere: options, categories, kitchen devices and empty states carry a drawn icon from the set, and a person is shown as their initial on one of eight soft round grounds (`src/web/components/member.tsx`). The wordmark is a 30 px Lime tile with rounded corners holding a Forest Green pot, followed by "Mealprep" at weight 800.
 
-**Not settled:** the 1rem radius has two names (`--radius-card` and Tailwind's `rounded-2xl`). Dish thumbnails use 0.5rem in the week column and 0.75rem in the "Gericht hinzufügen" list.
+**Not settled:** the 1rem radius has two names (`--radius-card` and Tailwind's `rounded-2xl`).
 
 ## Components
 
@@ -424,7 +424,7 @@ Quiet and tactile: controls are white pills that tint on hover and press, with o
 
 ### Navigation
 - **Top bar (from 1024 px):** Forest Green, 60 px high, 1.25rem side padding. Destinations are pills, 44 px high, 1rem side padding, 1rem at weight 600; Pale Green text at rest, Deep Fir ground on hover, Lime with Night Forest text when current. The household name sits right in Sage Line at 0.875rem. Focus outlines inside the bar are Lime.
-- **Tab bar (under 1024 px):** fixed to the bottom, white, hairline on top, six equal tabs at least 56 px high with a 22 px icon over a 0.75rem label at weight 600. Inactive tabs are Lichen Grey; the current tab is Forest Green with a Lime pill behind its icon.
+- **Tab bar (under 1024 px):** fixed to the bottom, white, hairline on top, five equal tabs at least 56 px high with a 22 px icon over a 0.75rem label at weight 600. Inactive tabs are Lichen Grey; the current tab is Forest Green with a Lime pill behind its icon.
 - **Week switcher:** two icon buttons around a centred block with the week name in bold and the date range below in Lichen Grey.
 
 ### Notices, Toasts, Dialog
@@ -444,8 +444,8 @@ The left side of the week page: the dish of the chosen day.
 
 ### The Week Column (signature)
 The right side of the week page: all seven days as a contents list on Pale Green.
-- **Heading:** "Die Woche" at 1.25rem and weight 800, with a plus icon button.
-- **Day row:** a full-width button with 0.75rem radius, at least 56 px high: a 64 by 44 px thumbnail, then a meta line (day, minutes, "ca." price; 0.875rem at weight 600, tabular, Lichen Grey) over the title (bold, at most two lines), then a tick for cooked or a lock for locked. Hover is Pale Sage. The row of the dish shown on the left is Forest Green with white text and Pale Sage meta.
+- **Heading:** "Die Woche" at 1.5rem and weight 800, with a plus icon button.
+- **Day row:** a full-width button with 0.75rem radius, at least 80 px high: an 88 by 64 px thumbnail (104 by 72 px when the column is wider than 32rem), then a meta line (day, minutes, "ca." price; 0.875rem at weight 600, tabular, Lichen Grey) over the title (1rem bold, 1.125rem when the column is wider than 28rem; at most two lines), then a tick for cooked or a lock for locked. Hover is Pale Sage. The row of the dish shown on the left is Forest Green with white text and Pale Sage meta.
 - **Open slot:** a row in Deep Fir at weight 600 with a plus icon, "Do 3. · Abendessen hinzufügen".
 - **Rest day:** a 44 px row, "Sa 5. · kein Kochtag", in Lichen Grey.
 - **Totals:** at the foot behind a Sage Line hairline, a two-column grid of "Budget" (amount left, a 6 px bar in Fir Green on Sage Line, Tomato Red when over), "Nährwerte" (links to the nutrition page), "Supermarkt" (logo and branch) and "Plan" (draft or confirmed). Each starts with a Lichen Grey label at 0.875rem; the figures below are bold, tabular and 1.125rem.

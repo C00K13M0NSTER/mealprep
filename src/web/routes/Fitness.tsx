@@ -7,6 +7,7 @@ import { ACTIVITY_LEVELS, FITNESS_GOALS, FITNESS_MEALS, FITNESS_PACES, WEEKDAYS,
 import { fitnessProfileSchema, type FitnessProfile } from '../../shared/schemas';
 import type { FitnessDayDto, FitnessDto, FitnessMealDto, FitnessTargetsDto, MemberDto } from '../../shared/types';
 import { Icon } from '../components/icons';
+import { MemberAvatar } from '../components/member';
 import { Button, Chip, cx, EmptyState, Field, IconButton, Notice, PageHeader, PageLoader, Stepper, useToast } from '../components/ui';
 import { api, errorMessage, keys } from '../lib/api';
 import { defaultPlanWeek, WeekNav } from '../lib/week';
@@ -52,7 +53,7 @@ export function FitnessPage() {
         <Notice tone="error">{errorMessage(settings.error)}</Notice>
       ) : !active ? (
         <EmptyState
-          emoji="🏋️"
+          icon="dumbbell"
           title="Noch keine erwachsene Person angelegt"
           action={
             <Link
@@ -71,7 +72,7 @@ export function FitnessPage() {
           {adults.length > 1 ? (
             <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Person wählen">
               {adults.map((member) => (
-                <Chip key={member.id} selected={member.id === active.id} onToggle={() => choose(member)} emoji={member.avatar ?? undefined}>
+                <Chip key={member.id} selected={member.id === active.id} onToggle={() => choose(member)} leading={<MemberAvatar member={member} size="sm" />}>
                   {member.name}
                 </Chip>
               ))}
@@ -532,7 +533,7 @@ function Calculator({
           <legend className="label">Was ist dein Ziel?</legend>
           <div className="flex flex-wrap gap-2">
             {FITNESS_GOALS.map((goal) => (
-              <Chip key={goal.key} selected={draft.goal === goal.key} onToggle={() => set({ goal: goal.key })} emoji={goal.emoji}>
+              <Chip key={goal.key} selected={draft.goal === goal.key} onToggle={() => set({ goal: goal.key })} icon={goal.icon}>
                 {goal.label}
               </Chip>
             ))}

@@ -5,6 +5,7 @@ import { CATEGORIES, UNITS, type CategoryKey, type UnitKey } from '../../shared/
 import type { BringStatusDto, ShoppingItemDto, ShoppingListDto } from '../../shared/types';
 import { formatCents } from '../../shared/units';
 import { Icon } from '../components/icons';
+import { ShopTabs } from '../components/ShopTabs';
 import { Badge, Button, cx, EmptyState, Field, IconButton, Notice, PageHeader, PageLoader, useToast } from '../components/ui';
 import { api, errorMessage, keys } from '../lib/api';
 import { defaultPlanWeek, isWeekStart, WeekNav } from '../lib/week';
@@ -57,6 +58,7 @@ export function ShoppingPage() {
 
   return (
     <div className="page">
+      <ShopTabs />
       <PageHeader
         title="Einkaufsliste"
         subtitle={
@@ -82,7 +84,7 @@ export function ShoppingPage() {
           </>
         ) : (
           <EmptyState
-            emoji="🛒"
+            icon="cart"
             title="Für diese Woche gibt es noch keinen Plan"
             action={
               <Link to={`/woche/${weekStart}`} className={LINK_BUTTON_PRIMARY}>
@@ -270,7 +272,7 @@ function ShoppingList({ weekStart, list }: { weekStart: string; list: ShoppingLi
         </div>
 
         {total === 0 ? (
-          <EmptyState emoji="🧺" title="Hier steht noch nichts">
+          <EmptyState icon="cart" title="Hier steht noch nichts">
             {stocked.length > 0
               ? 'Alles für diese Woche habt ihr schon zu Hause.'
               : 'Für die geplanten Gerichte müsst ihr nichts einkaufen. Eigene Artikel könnt ihr oben hinzufügen.'}
@@ -283,7 +285,7 @@ function ShoppingList({ weekStart, list }: { weekStart: string; list: ShoppingLi
           <section key={group.key} className="card px-4 pt-4 pb-1 sm:px-5" aria-labelledby={`einkauf-${group.key}`}>
             <div className="mb-1 flex items-center justify-between gap-3">
               <h2 id={`einkauf-${group.key}`} className="flex items-center gap-2 text-lg">
-                <span aria-hidden="true">{group.emoji}</span>
+                <Icon name={group.icon} size={20} className="text-forest-700" />
                 {group.label}
               </h2>
               <span className="text-muted inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap">
