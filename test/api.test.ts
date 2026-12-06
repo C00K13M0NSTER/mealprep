@@ -270,6 +270,22 @@ describe('household flow: settings → recipes → plan → shopping list', () =
     expect((await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${WEEK}`)).list.items).toHaveLength(before + fitnessItems);
   });
 
+  it('lets the household put a week together by hand, starting from nothing', async () => {
+    const api = await login(ALPHA_PIN);
+    const week = '2027-02-01';
+    expect((await api.json<{ plan: PlanDto | null }>('GET', `/api/plans/${week}`)).plan).toBeNull();
+    const [first, second] = await api.json<RecipeCardDto[]>('GET', '/api/recipes?favorite=1');
+    // The first dish creates the plan; nothing is planned around it.
+    const started = await api.json<{ plan: PlanDto }>('POST', `/api/plans/${week}/entries`, { date: '2027-02-03', slot: 'dinner', recipeId: first!.id });
+    expect(started.plan.entries.map((e) => [e.date, e.recipe.id])).toEqual([['2027-02-03', first!.id]]);
+    expect(started.plan.entries[0]?.reason).toBe('Von euch ausgewählt.');
+    const two = await api.json<{ plan: PlanDto }>('POST', `/api/plans/${week}/entries`, { date: '2027-02-05', slot: 'dinner', recipeId: second!.id });
+    expect(two.plan.entries).toHaveLength(2);
+    expect(two.plan.stats.totalCostCents).toBeGreaterThan(0);
+    // The shopping list follows the hand-picked dishes.
+    expect((await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${week}`)).list.items.length).toBeGreaterThan(3);
+  });
+
   it('applies hard filters and prices when settings change', async () => {
     const { api } = await setupHousehold(BETA_PIN);
     await api.json('PATCH', '/api/settings', { diet: 'vegetarian', favoritesRatio: 50 });

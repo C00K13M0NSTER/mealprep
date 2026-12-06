@@ -168,12 +168,18 @@ export function WeekPage() {
           emoji="🗓️"
           title="Für diese Woche gibt es noch keinen Plan"
           action={
-            <Button variant="primary" size="lg" icon="sparkle" onClick={() => navigate(`/planen/${weekStart}`)}>
-              Woche planen
-            </Button>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button variant="primary" size="lg" icon="sparkle" onClick={() => navigate(`/planen/${weekStart}`)}>
+                Woche planen
+              </Button>
+              <Button size="lg" icon="plus" onClick={() => setAddTarget({ date: weekStart, slot: 'dinner' })}>
+                Selbst zusammenstellen
+              </Button>
+            </div>
           }
         >
-          Wir mischen eure Favoriten mit neuen Vorschlägen – passend zu Vorlieben, Kochtagen und Budget.
+          Wir mischen eure Favoriten mit neuen Vorschlägen – passend zu Vorlieben, Kochtagen und Budget. Oder ihr wählt jedes Gericht
+          selbst aus.
         </EmptyState>
       ) : (
         <>
