@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aldiAt, classifyStore, findNearbyStores, StoreLookupError } from '../src/worker/integrations/stores/nearby';
+import { aldiAt, classifyStore, findNearbyStores, StoreLookupError } from '../src/shared/storesNearby';
 
 const CENTRE = { lat: 50.95, lon: 6.92 };
 
@@ -102,10 +102,10 @@ describe('markets near a postal code', () => {
   });
 
   it('tries again when a connection to the map service fails', async () => {
-    const { fetcher, calls } = fakePhoton({ postcodes: [postcode('50823')], nearest: [market('Lidl', 0.01)], failFirst: 2 });
+    const { fetcher, calls } = fakePhoton({ postcodes: [postcode('50823')], nearest: [market('Lidl', 0.01)], failFirst: 1 });
     const result = await findNearbyStores('50823', fetcher);
     expect(result.stores.map((s) => s.store)).toEqual(['lidl']);
-    expect(calls).toEqual(['/api/?50823', '/api/?50823', '/api/?50823', '/reverse?']);
+    expect(calls).toEqual(['/api/?50823', '/api/?50823', '/reverse?']);
   });
 
   it('reports an unknown postal code and an unreachable service differently', async () => {

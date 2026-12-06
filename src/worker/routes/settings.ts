@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { STORE_KEYS, STORES } from '../../shared/domain';
 import {
-  POSTAL_CODE_PATTERN,
   memberInputSchema,
   overrideInputSchema,
   pantrySetSchema,
@@ -9,12 +8,11 @@ import {
   settingsPatchSchema,
   tasteProfilePatchSchema,
 } from '../../shared/schemas';
-import type { CatalogItemDto, NearbyStoresDto, SettingsDto, TasteProfileDto } from '../../shared/types';
+import type { CatalogItemDto, SettingsDto, TasteProfileDto } from '../../shared/types';
 import { createDb } from '../db/client';
 import { loadCatalog } from '../db/global';
 import type { AppContext } from '../env';
-import { findNearbyStores, StoreLookupError } from '../integrations/stores/nearby';
-import { badRequest, HttpError, notFound, parseBody } from '../middleware/errors';
+import { badRequest, notFound, parseBody } from '../middleware/errors';
 import { loadHousehold } from '../services/household';
 import { refreshTasteProfile } from '../services/suggestions';
 
@@ -29,23 +27,6 @@ settingsRoutes.patch('/settings', async (c) => {
   const patch = await parseBody(c, settingsPatchSchema);
   const settings = await c.var.repos.settings.update(patch);
   return c.json<SettingsDto>({ ...settings, members: await c.var.repos.members.list() });
-});
-
-// ------------------------------------------------------------------ markets nearby
-settingsRoutes.get('/stores/nearby', async (c) => {
-  const postalCode = (c.req.query('plz') ?? '').trim();
-  if (!POSTAL_CODE_PATTERN.test(postalCode)) throw badRequest('Bitte eine Postleitzahl mit fünf Ziffern eingeben.');
-  try {
-    return c.json<NearbyStoresDto>(await findNearbyStores(postalCode));
-  } catch (error) {
-    if (error instanceof StoreLookupError && error.kind === 'not_found') {
-      throw new HttpError(404, 'Zu dieser Postleitzahl haben wir nichts gefunden.', 'postal_code_unknown');
-    }
-    const reason = error instanceof Error ? error.message.slice(0, 120) : 'unknown';
-    console.error(JSON.stringify({ level: 'error', scope: 'stores-nearby', detail: reason }));
-    // The reason names only the map service and its status, so it may travel with the answer.
-    throw new HttpError(503, 'Die Marktsuche ist gerade nicht erreichbar. Ihr könnt eure Märkte auch direkt auswählen.', 'stores_unavailable', { reason });
-  }
 });
 
 // ------------------------------------------------------------------ members

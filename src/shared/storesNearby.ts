@@ -4,14 +4,16 @@
  * Uses Photon, the public geocoder of komoot (https://photon.komoot.io, data © OpenStreetMap
  * contributors, ODbL). It needs no key, answers fast and – unlike the raw OSM tags – knows
  * the street of nearly every market. Supermarket websites are never read (CLAUDE.md §9).
- * Only the postal code and its centre leave the app.
+ *
+ * The search runs in the browser, not in the Worker: Photon refuses connections from part
+ * of Cloudflare's addresses, so from there almost every second search failed. What leaves
+ * the device is the postal code and its centre.
  */
-import { STORES, type StoreKey } from '../../../shared/domain';
-import type { NearbyStoreDto, NearbyStoresDto } from '../../../shared/types';
+import { STORES, type StoreKey } from './domain';
+import type { NearbyStoreDto, NearbyStoresDto } from './types';
 
 const BASE_URL = 'https://photon.komoot.io';
 const TIMEOUT_MS = 8_000;
-const USER_AGENT = 'mealprep (private household meal planner)';
 /** Rough bounding box of Germany: keeps foreign postal codes with the same digits out. */
 const GERMANY_BBOX = '5.8,47.2,15.1,55.1';
 /** Photon returns at most 50 places per request. */
@@ -94,8 +96,8 @@ export function distanceMeters(a: { lat: number; lon: number }, b: { lat: number
   return Math.round(2 * 6_371_000 * Math.asin(Math.sqrt(h)));
 }
 
-/** From Cloudflare a connection to the service fails now and then (answered as 521); a second try usually gets through. */
-const RETRY_AFTER_MS = [200, 600];
+/** One more try after a failed connection or a busy service. */
+const RETRY_AFTER_MS = [400];
 
 async function photon(fetcher: Fetcher, path: string): Promise<PhotonFeature[]> {
   let response: Response | null = null;
@@ -103,10 +105,8 @@ async function photon(fetcher: Fetcher, path: string): Promise<PhotonFeature[]> 
   for (let attempt = 0; attempt <= RETRY_AFTER_MS.length; attempt++) {
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS[attempt - 1]));
     try {
-      response = await fetcher(`${BASE_URL}${path}`, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      // No own headers: anything beyond the plain request would make the browser ask for permission first (CORS preflight).
+      response = await fetcher(`${BASE_URL}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (error) {
       response = null;
       failure = `photon request failed: ${error instanceof Error ? error.name : 'unknown'}`;
@@ -153,7 +153,7 @@ function toStore(feature: PhotonFeature, centre: { lat: number; lon: number }): 
  */
 export async function findNearbyStores(
   postalCode: string,
-  // Not the bare global: called as a plain function it must not lose its `this` (see BringClient).
+  // Not the bare global: called as a plain function it must not lose its `this`.
   fetcher: Fetcher = (input, init) => fetch(input, init),
 ): Promise<NearbyStoresDto> {
   const places = await photon(fetcher, `/api/?q=${postalCode}&limit=5&lang=de&bbox=${GERMANY_BBOX}`);

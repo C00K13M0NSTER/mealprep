@@ -83,7 +83,6 @@ describe('household flow: settings → recipes → plan → shopping list', () =
     expect(without.postalCode).toBe('50823');
 
     expect((await api.send('PATCH', '/api/settings', { postalCode: '5082' })).status).toBe(400);
-    expect((await api.get('/api/stores/nearby?plz=abc')).status).toBe(400);
   });
   it('runs end to end for one household', async () => {
     const { api, recipeIds } = await setupHousehold(ALPHA_PIN);

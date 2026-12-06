@@ -15,7 +15,6 @@ import type {
   FitnessDto,
   ImportDraftDto,
   MemberDto,
-  NearbyStoresDto,
   NutritionDayDto,
   PlanDto,
   PrepSessionDto,
@@ -112,7 +111,6 @@ export const api = {
   swapFitness: (memberId: string, date: string, slot: string) => post<FitnessDto>(`/api/fitness/${memberId}/swap`, { date, slot }),
   fitnessShopping: (memberId: string, weekStart: string) => post<{ added: number }>(`/api/fitness/${memberId}/shopping`, { weekStart }),
 
-  nearbyStores: (postalCode: string) => get<NearbyStoresDto>(`/api/stores/nearby?plz=${encodeURIComponent(postalCode)}`),
   createMember: (input: MemberInput) => post<{ id: string; members: MemberDto[] }>('/api/members', input),
   updateMember: (id: string, input: MemberInput) => put<{ members: MemberDto[] }>(`/api/members/${id}`, input),
   deleteMember: (id: string) => del<{ members: MemberDto[] }>(`/api/members/${id}`),

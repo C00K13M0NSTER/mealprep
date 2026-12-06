@@ -24,6 +24,7 @@ import {
   type SettingsPatch,
   type StoreBranch,
 } from '../../../shared/schemas';
+import { findNearbyStores, StoreLookupError } from '../../../shared/storesNearby';
 import type { MemberDto, NearbyStoreDto, SettingsDto } from '../../../shared/types';
 import { formatCents } from '../../../shared/units';
 import { Icon } from '../../components/icons';
@@ -56,7 +57,8 @@ export function StoresStep({ settings, update }: StepProps) {
   const [searched, setSearched] = useState<string | null>(null);
   const nearby = useQuery({
     queryKey: keys.nearbyStores(searched ?? ''),
-    queryFn: () => api.nearbyStores(searched ?? ''),
+    // Asked from the browser: the map service does not reliably answer Cloudflare (see storesNearby.ts).
+    queryFn: () => findNearbyStores(searched ?? ''),
     enabled: searched !== null,
     staleTime: Infinity,
     retry: false,
@@ -109,12 +111,17 @@ export function StoresStep({ settings, update }: StepProps) {
           </Button>
         </form>
         <p className="text-muted mt-2 text-sm">
-          Gesucht wird in den Karten von OpenStreetMap (über den Dienst Photon von komoot). Dorthin geht nur die Postleitzahl.
+          Gesucht wird in den Karten von OpenStreetMap. Die Anfrage geht von eurem Gerät direkt an den Kartendienst Photon (komoot) –
+          mit der Postleitzahl, sonst nichts aus der App.
         </p>
 
         {nearby.isError ? (
           <div className="mt-4">
-            <Notice tone="warn">{errorMessage(nearby.error)}</Notice>
+            <Notice tone="warn">
+              {nearby.error instanceof StoreLookupError && nearby.error.kind === 'not_found'
+                ? 'Zu dieser Postleitzahl haben wir nichts gefunden.'
+                : 'Die Marktsuche ist gerade nicht erreichbar. Ihr könnt eure Märkte auch direkt unten auswählen.'}
+            </Notice>
           </div>
         ) : null}
         {nearby.data && !found.length ? (
