@@ -253,6 +253,44 @@ export const CARD_TAGS = [
   'One Pot',
 ] as const;
 
+// ------------------------------------------------------------------ fitness
+/** Activity levels with the usual multipliers on the basal metabolic rate (PAL). */
+export const ACTIVITY_LEVELS = [
+  { key: 'sedentary', label: 'Kaum Bewegung', hint: 'Sitzende Arbeit, kein Sport', factor: 1.2 },
+  { key: 'light', label: 'Leicht aktiv', hint: '1–2× Sport pro Woche oder viel zu Fuß', factor: 1.375 },
+  { key: 'moderate', label: 'Aktiv', hint: '3–4× Sport pro Woche', factor: 1.55 },
+  { key: 'active', label: 'Sehr aktiv', hint: '5–6× Sport pro Woche oder körperliche Arbeit', factor: 1.725 },
+  { key: 'very_active', label: 'Extrem aktiv', hint: 'Tägliches hartes Training oder Schwerarbeit', factor: 1.9 },
+] as const;
+export type ActivityKey = (typeof ACTIVITY_LEVELS)[number]['key'];
+export const ACTIVITY_KEYS = ACTIVITY_LEVELS.map((d) => d.key) as [ActivityKey, ...ActivityKey[]];
+
+export const FITNESS_GOALS = [
+  { key: 'lose', label: 'Abnehmen', emoji: '🔥' },
+  { key: 'maintain', label: 'Gewicht halten', emoji: '⚖️' },
+  { key: 'gain', label: 'Muskeln aufbauen', emoji: '💪' },
+] as const;
+export type FitnessGoalKey = (typeof FITNESS_GOALS)[number]['key'];
+export const FITNESS_GOAL_KEYS = FITNESS_GOALS.map((d) => d.key) as [FitnessGoalKey, ...FitnessGoalKey[]];
+
+export const FITNESS_PACES = [
+  { key: 'slow', label: 'Sanft' },
+  { key: 'normal', label: 'Normal' },
+  { key: 'fast', label: 'Zügig' },
+] as const;
+export type FitnessPaceKey = (typeof FITNESS_PACES)[number]['key'];
+export const FITNESS_PACE_KEYS = FITNESS_PACES.map((d) => d.key) as [FitnessPaceKey, ...FitnessPaceKey[]];
+
+/** Meals of a day in the fitness plan, in eating order. Unlike `SLOTS` they include the snack. */
+export const FITNESS_MEALS = [
+  { key: 'breakfast', label: 'Frühstück' },
+  { key: 'lunch', label: 'Mittagessen' },
+  { key: 'snack', label: 'Snack' },
+  { key: 'dinner', label: 'Abendessen' },
+] as const;
+export type FitnessMealKey = (typeof FITNESS_MEALS)[number]['key'];
+export const FITNESS_MEAL_KEYS = FITNESS_MEALS.map((d) => d.key) as [FitnessMealKey, ...FitnessMealKey[]];
+
 export function labelOf<T extends { key: string; label: string }>(list: readonly T[], key: string): string {
   return list.find((i) => i.key === key)?.label ?? key;
 }

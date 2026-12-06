@@ -11,6 +11,7 @@ import { authRoutes } from './routes/auth';
 import { bringRoutes } from './routes/bring';
 import { exportRoutes } from './routes/export';
 import { importRoutes } from './routes/import';
+import { fitnessRoutes } from './routes/fitness';
 import { planRoutes } from './routes/plans';
 import { recipeRoutes } from './routes/recipes';
 import { settingsRoutes } from './routes/settings';
@@ -91,6 +92,7 @@ api.route('/', settingsRoutes);
 api.route('/', recipeRoutes);
 api.route('/', importRoutes);
 api.route('/', planRoutes);
+api.route('/', fitnessRoutes);
 api.route('/', shoppingRoutes);
 api.route('/', bringRoutes);
 api.all('*', () => {

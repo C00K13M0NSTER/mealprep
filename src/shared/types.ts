@@ -3,13 +3,14 @@ import type {
   CategoryKey,
   CuisineKey,
   EquipmentKey,
+  FitnessMealKey,
   RecipeStatus,
   SlotKey,
   SourceKey,
   StoreKey,
   UnitKey,
 } from './domain';
-import type { RecipeInput, Settings, StoreBranch, TasteProfile } from './schemas';
+import type { FitnessProfile, RecipeInput, Settings, StoreBranch, TasteProfile } from './schemas';
 
 /** API response DTOs. Inputs are described by the Zod schemas in `schemas.ts`. */
 
@@ -245,4 +246,56 @@ export interface ApiErrorBody {
   error: string;
   code?: string;
   details?: Record<string, string>;
+}
+
+// ------------------------------------------------------------------ fitness
+export interface MacrosDto {
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+export interface FitnessTargetsDto extends MacrosDto {
+  /** Basal metabolic rate and total daily energy expenditure in kcal. */
+  bmr: number;
+  tdee: number;
+  recommendedProteinG: number;
+  proteinPerKg: number;
+  bmi: number;
+  /** Expected change per week in kg, negative = losing. */
+  weeklyChangeKg: number;
+  notes: string[];
+}
+
+export interface FitnessMealDto {
+  slot: FitnessMealKey | 'extra';
+  /** `planned` comes from the week plan, `suggested` is put together by the fitness plan. */
+  kind: 'planned' | 'suggested';
+  title: string;
+  recipeId: string | null;
+  /** e.g. "½ Becher Skyr (225 g)" */
+  parts: { ingredientId: string; label: string; grams: number }[];
+  prep: string | null;
+  /** null when a planned recipe has no nutrition values. */
+  macros: MacrosDto | null;
+  canSwap: boolean;
+}
+
+export interface FitnessDayDto {
+  date: string;
+  meals: FitnessMealDto[];
+  total: MacrosDto;
+  notes: string[];
+}
+
+export interface FitnessDto {
+  member: { id: string; name: string; kind: 'adult' | 'child' };
+  /** null until the person filled in the calculator. */
+  profile: FitnessProfile | null;
+  targets: FitnessTargetsDto | null;
+  weekStart: string;
+  /** Whether a week plan exists for this week (needed for the shopping list). */
+  hasPlan: boolean;
+  days: FitnessDayDto[];
 }

@@ -11,7 +11,7 @@ import {
 import type { MemberDto } from '../../../shared/types';
 import { newId } from '../../crypto';
 import { defineRead, readOne, runBatch, type Db, type Read } from '../client';
-import { memberPreferences, members, tenantSettings } from '../schema';
+import { memberFitness, memberPreferences, members, tenantSettings } from '../schema';
 
 export function membersRepo(db: Db, tenantId: string) {
   const scope = eq(members.tenantId, tenantId);
@@ -90,6 +90,7 @@ export function membersRepo(db: Db, tenantId: string) {
     async remove(id: string): Promise<void> {
       await runBatch(db, [
         db.delete(memberPreferences).where(and(eq(memberPreferences.tenantId, tenantId), eq(memberPreferences.memberId, id))),
+        db.delete(memberFitness).where(and(eq(memberFitness.tenantId, tenantId), eq(memberFitness.memberId, id))),
         db.delete(members).where(and(scope, eq(members.id, id))),
       ]);
     },

@@ -4,5 +4,5 @@
     "lib": ["ES2023", "ESNext.TypedArrays"],
     "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-plugin/types", "vite/client"]
   },
-  "include": ["src/worker", "src/planner", "src/suggestions", "src/shared", "test"]
+  "include": ["src/worker", "src/planner", "src/suggestions", "src/fitness", "src/shared", "test"]
 }

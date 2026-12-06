@@ -1,4 +1,5 @@
 import { readAll, type Db, type Read } from '../client';
+import { fitnessRepo } from './fitness';
 import { membersRepo, settingsRepo } from './household';
 import { imagesRepo } from './images';
 import { bringRepo, feedbackRepo, importJobsRepo, overridesRepo, pantryRepo, pricesRepo, tasteRepo } from './misc';
@@ -17,6 +18,7 @@ export function createRepos(db: Db, tenantId: string) {
     read: <const R extends readonly Read<unknown>[]>(reads: R) => readAll(db, reads),
     members: membersRepo(db, tenantId),
     settings: settingsRepo(db, tenantId),
+    fitness: fitnessRepo(db, tenantId),
     recipes: recipesRepo(db, tenantId),
     feedback: feedbackRepo(db, tenantId),
     taste: tasteRepo(db, tenantId),

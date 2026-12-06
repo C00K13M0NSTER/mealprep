@@ -15,6 +15,7 @@ Läuft auf Cloudflare Workers (Hono + D1), Frontend mit React, Vite und Tailwind
 - **Rezepte**: Bibliothek mit Suche und Filtern, Portionsrechner, Kochmodus (große Schrift, Timer, Display bleibt an), eigenes Anlegen, Import per Link (schema.org), Text oder Foto – immer mit Prüfschritt vor dem Speichern.
 - **Einkaufsliste**: zusammengefasst, auf Einkaufsmengen gerundet, nach Supermarkt-Gängen sortiert, Vorrat wird abgezogen.
 - **Bring!**: automatischer Abgleich nach „Plan bestätigen"; ändert nur Artikel, die die App selbst gesetzt hat. Als Ausweichweg der offizielle Bring!-Import über einen signierten 24-Stunden-Link. Verbunden wird mit E-Mail und Passwort des Bring!-Kontos; wer sich dort über Google, Apple oder Facebook anmeldet, legt in Bring! einmal ein Passwort fest (Profil → Weitere Einstellungen → Passwort ändern) – die bisherige Anmeldung bleibt daneben bestehen.
+- **Fitness**: Rechner pro erwachsener Person (Grund- und Gesamtumsatz nach Mifflin-St Jeor, Ziel Abnehmen/Halten/Aufbauen) mit frei wählbarem Eiweiß-Ziel. Daraus entsteht ein Tagesplan für die Woche: Was im Wochenplan steht, zählt mit dem eigenen Anteil; die Lücken füllt die App mit einfachen Bausteinen in Alltagsmengen („½ Becher Skyr (225 g) + 1 Messlöffel Whey (30 g) + 100 g Beeren → 49 g Eiweiß“), passend zu Ernährungsform, Allergien und Abneigungen. Vorschläge lassen sich tauschen, die Zutaten kommen mit einem Klick auf die Einkaufsliste. Die Werte sind Richtwerte und ersetzen keine Beratung; das Ziel geht nie unter den Grundumsatz, für Kinder gibt es keinen Plan.
 - **Vorkoch-Session**, **Nährwert-Übersicht**, **PWA** mit Offline-Lesezugriff auf Plan, Rezepte und Liste.
 
 ## Lokal starten
@@ -50,6 +51,7 @@ seed/                Zutatenkatalog, Demo-Rezepte, Seed-Skripte
 src/shared/          Zod-Schemas, Typen, Einheiten, Zutaten-Erkennung (Frontend + Backend)
 src/planner/         Planungs-Engine – reines TypeScript, deterministisch
 src/suggestions/     Geschmacksprofil, Prompt, Generierung, Validierung, eingebauter Generator
+src/fitness/         Fitness-Rechner und Tagesplan – reines TypeScript, deterministisch
 src/worker/          Hono-App: Middleware, Routen, Repositories, Bring!, Import, KI-Anbindung, Cron
 src/web/             React-App
 test/                Tests (u. a. Mandanten-Isolation für jedes Repository)

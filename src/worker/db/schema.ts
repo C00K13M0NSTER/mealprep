@@ -73,6 +73,18 @@ export const memberPreferences = sqliteTable(
   (t) => [index('idx_member_preferences_tenant').on(t.tenantId)],
 );
 
+export const memberFitness = sqliteTable(
+  'member_fitness',
+  {
+    memberId: text('member_id').primaryKey(),
+    tenantId: text('tenant_id').notNull(),
+    profileJson: text('profile_json').notNull(),
+    planSeed: integer('plan_seed').notNull().default(1),
+    swapsJson: text('swaps_json').notNull().default('{}'),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('idx_member_fitness_tenant').on(t.tenantId)],
+);
 export const tenantSettings = sqliteTable('tenant_settings', {
   tenantId: text('tenant_id').primaryKey(),
   storesJson: text('stores_json').notNull().default('[]'),

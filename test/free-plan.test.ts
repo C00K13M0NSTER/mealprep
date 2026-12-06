@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { RecipeInput } from '../src/shared/schemas';
-import type { PlanDto, RecipeCardDto, ShoppingListDto, SwapAlternativeDto } from '../src/shared/types';
+import type { PlanDto, RecipeCardDto, SettingsDto, ShoppingListDto, SwapAlternativeDto } from '../src/shared/types';
 import { handleScheduled, runWeeklyPreparation, WEEKLY_CRON } from '../src/worker/cron';
 import type { AppEnv } from '../src/worker/env';
 import { app } from '../src/worker/index';
@@ -167,6 +167,13 @@ describe('free plan budget', () => {
     await call('suggestions generate', 'POST', '/api/suggestions/generate');
     const pool = await call<RecipeCardDto[]>('suggestion list', 'GET', '/api/recipes?status=suggested');
     await call('adopt suggestion', 'POST', `/api/recipes/${pool[0]!.id}/adopt`);
+    const anna = (await call<SettingsDto>('settings get', 'GET', '/api/settings')).members.find((m) => m.name === 'Anna')!;
+    const fitnessProfile = { sex: 'female', age: 34, heightCm: 168, weightKg: 64, activity: 'light', goal: 'lose', pace: 'normal', proteinTargetG: null, meals: ['breakfast', 'lunch', 'snack', 'dinner'] };
+    await call('fitness save', 'PUT', `/api/fitness/${anna.id}?week=${WEEK}`, fitnessProfile);
+    await call('fitness get', 'GET', `/api/fitness/${anna.id}?week=${WEEK}`);
+    await call('fitness swap', 'POST', `/api/fitness/${anna.id}/swap`, { date: WEEK, slot: 'breakfast' });
+    await call('fitness shopping', 'POST', `/api/fitness/${anna.id}/shopping`, { weekStart: WEEK });
+    await call('shopping get', 'GET', `/api/shopping/${WEEK}`);
     await call('bring status', 'GET', '/api/bring');
     await call('recipe delete', 'DELETE', `/api/recipes/${recipeId}`);
 

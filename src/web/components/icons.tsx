@@ -47,6 +47,7 @@ const PATHS = {
   more: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM19 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM5 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
   euro: 'M18 7a6 6 0 1 0 0 10M4 10h9M4 14h9',
   upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  dumbbell: 'M6.5 6v12M17.5 6v12M3 9v6M21 9v6M6.5 12h11',
 } as const;
 
 export type IconName = keyof typeof PATHS;

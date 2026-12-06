@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import {
+  ACTIVITY_KEYS,
   ALLERGY_KEYS,
   CUISINE_KEYS,
   DIET_KEYS,
   EQUIPMENT_KEYS,
   FAVORITE_SOURCE_KEYS,
+  FITNESS_GOAL_KEYS,
+  FITNESS_MEAL_KEYS,
+  FITNESS_PACE_KEYS,
   GOAL_KEYS,
   RESTRICTION_KEYS,
   SLOT_KEYS,
@@ -326,3 +330,26 @@ export const tasteProfilePatchSchema = z.object({
   entries: z.array(tasteEntrySchema).max(200).optional(),
   freeTextLikes: z.string().max(600).optional(),
 });
+
+// ------------------------------------------------------------------ fitness
+/** What the fitness calculator needs to know about one adult. */
+export const fitnessProfileSchema = z.object({
+  sex: z.enum(['male', 'female']),
+  age: z.number().int().min(18, 'Der Rechner ist für Erwachsene ab 18 Jahren gedacht.').max(99),
+  heightCm: z.number().min(130).max(230),
+  weightKg: z.number().min(35).max(250),
+  activity: z.enum(ACTIVITY_KEYS),
+  goal: z.enum(FITNESS_GOAL_KEYS),
+  pace: z.enum(FITNESS_PACE_KEYS),
+  /** Protein per day the person chose themselves, in grams; null = the recommendation. */
+  proteinTargetG: z.number().int().min(40).max(350).nullable(),
+  /** Meals the plan fills with suggestions where the week plan has nothing. */
+  meals: z.array(z.enum(FITNESS_MEAL_KEYS)).min(1).max(4),
+});
+export type FitnessProfile = z.infer<typeof fitnessProfileSchema>;
+
+export const fitnessSwapSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slot: z.enum([...FITNESS_MEAL_KEYS, 'extra']),
+});
+export const fitnessShoppingSchema = z.object({ weekStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });

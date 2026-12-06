@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type {
+  FitnessProfile,
   MemberInput,
   RecipeInput,
   SettingsPatch,
@@ -11,15 +12,16 @@ import type {
   ApiErrorBody,
   BringStatusDto,
   CatalogItemDto,
+  FitnessDto,
   ImportDraftDto,
   MemberDto,
+  NearbyStoresDto,
   NutritionDayDto,
   PlanDto,
   PrepSessionDto,
   RecipeCardDto,
   RecipeDetailDto,
   SessionDto,
-  NearbyStoresDto,
   SettingsDto,
   ShoppingListDto,
   SwapAlternativeDto,
@@ -103,6 +105,13 @@ export const api = {
   // ---- settings & household
   settings: () => get<SettingsDto>('/api/settings'),
   patchSettings: (values: SettingsPatch) => patch<SettingsDto>('/api/settings', values),
+  // ---- fitness
+  fitness: (memberId: string, weekStart: string) => get<FitnessDto>(`/api/fitness/${memberId}?week=${weekStart}`),
+  saveFitness: (memberId: string, weekStart: string, profile: FitnessProfile) =>
+    put<FitnessDto>(`/api/fitness/${memberId}?week=${weekStart}`, profile),
+  swapFitness: (memberId: string, date: string, slot: string) => post<FitnessDto>(`/api/fitness/${memberId}/swap`, { date, slot }),
+  fitnessShopping: (memberId: string, weekStart: string) => post<{ added: number }>(`/api/fitness/${memberId}/shopping`, { weekStart }),
+
   nearbyStores: (postalCode: string) => get<NearbyStoresDto>(`/api/stores/nearby?plz=${encodeURIComponent(postalCode)}`),
   createMember: (input: MemberInput) => post<{ id: string; members: MemberDto[] }>('/api/members', input),
   updateMember: (id: string, input: MemberInput) => put<{ members: MemberDto[] }>(`/api/members/${id}`, input),
@@ -202,6 +211,7 @@ export const keys = {
   session: ['session'] as const,
   settings: ['settings'] as const,
   nearbyStores: (postalCode: string) => ['stores-nearby', postalCode] as const,
+  fitness: (memberId: string, weekStart: string) => ['fitness', memberId, weekStart] as const,
   catalog: ['catalog'] as const,
   pantry: ['pantry'] as const,
   prices: ['prices'] as const,

@@ -75,6 +75,25 @@ describe('tenant isolation', () => {
     expect(await a.members.list()).toEqual([expect.objectContaining({ id, name: 'Anna', dislikes: ['tag:fish'], allergies: ['gluten_free'] })]);
   });
 
+  it('fitness profiles', async () => {
+    const { a, b } = await twoTenants();
+    const id = await a.members.create({ name: 'Anna', kind: 'adult', portionFactor: 1, avatar: null, dislikes: [], allergies: [] });
+    const profile = { sex: 'female', age: 34, heightCm: 168, weightKg: 64, activity: 'light', goal: 'lose', pace: 'normal', proteinTargetG: 120, meals: ['breakfast', 'snack'] } as const;
+    expect(await a.fitness.save(id, { ...profile, meals: [...profile.meals] })).toBe(true);
+
+    // B neither reads nor overwrites nor swaps in A's profile, also when it knows the member id.
+    expect(await b.fitness.get(id)).toBeNull();
+    expect(await b.fitness.save(id, { ...profile, meals: ['dinner'], weightKg: 99 })).toBe(false);
+    await b.fitness.swap(id, '2026-12-07|breakfast');
+    expect(await a.fitness.get(id)).toMatchObject({ profile: { weightKg: 64, proteinTargetG: 120, meals: ['breakfast', 'snack'] }, swaps: {} });
+
+    await a.fitness.swap(id, '2026-12-07|breakfast');
+    expect((await a.fitness.get(id))?.swaps).toEqual({ '2026-12-07|breakfast': 1 });
+    // The profile goes when the person leaves the household.
+    await a.members.remove(id);
+    expect(await a.fitness.get(id)).toBeNull();
+  });
+
   it('settings', async () => {
     const { a, b } = await twoTenants();
     await a.settings.update({ weeklyBudgetCents: 12300, diet: 'vegan', onboardingDone: true });

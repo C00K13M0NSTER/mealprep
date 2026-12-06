@@ -64,6 +64,15 @@ const sql = [
   '',
 ].join('\n');
 
-const target = fileURLToPath(new URL('../migrations/0002_seed_catalog.sql', import.meta.url));
-writeFileSync(target, sql, 'utf8');
-console.log(`Wrote ${CATALOG.length} ingredients in ${rows.length} statements to migrations/0002_seed_catalog.sql`);
+/**
+ * Databases that exist already have 0002 applied and never run it again. So the whole
+ * catalog is written a second time under the name below (`INSERT OR REPLACE`, harmless
+ * to repeat). After changing the catalog, give this file the next free number so the
+ * change reaches them, and delete the previous refresh file.
+ */
+const CATALOG_REFRESH = '0007_refresh_catalog.sql';
+
+for (const name of ['0002_seed_catalog.sql', CATALOG_REFRESH]) {
+  writeFileSync(fileURLToPath(new URL(`../migrations/${name}`, import.meta.url)), sql, 'utf8');
+  console.log(`Wrote ${CATALOG.length} ingredients in ${rows.length} statements to migrations/${name}`);
+}

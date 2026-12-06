@@ -7,6 +7,7 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/rezepte', label: 'Rezepte', icon: 'book' },
   { to: '/einkauf', label: 'Einkauf', icon: 'cart' },
   { to: '/vorrat', label: 'Vorrat', icon: 'box' },
+  { to: '/fitness', label: 'Fitness', icon: 'dumbbell' },
   { to: '/profil', label: 'Profil', icon: 'user' },
 ];
 
@@ -64,7 +65,7 @@ export function Layout({ householdName }: { householdName: string }) {
           >
             {({ isActive }) => (
               <>
-                <span className={cx('rounded-full px-4 py-1', isActive && 'bg-accent')}>
+                <span className={cx('rounded-full px-3 py-1 sm:px-4', isActive && 'bg-accent')}>
                   <Icon name={item.icon} size={22} />
                 </span>
                 {item.label}

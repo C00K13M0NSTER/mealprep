@@ -10,6 +10,7 @@ import type { Repos } from '../db/repos';
 import type { AppContext, AppEnv } from '../env';
 import { dataKey, markPending } from '../integrations/bring/sync';
 import { badRequest, notFound, parseBody } from '../middleware/errors';
+import { fitnessSource } from '../services/fitness';
 import { loadHousehold, loadRecipePool } from '../services/household';
 import { assertWeekStart } from '../services/plans';
 import { bringStatus, MANUAL_SOURCE, regenerateShoppingList, toShoppingListDto } from '../services/shopping';
@@ -23,8 +24,11 @@ async function listDto(env: AppEnv, repos: Repos, weekStart: string): Promise<Sh
   assertWeekStart(weekStart);
   const plan = await repos.plans.getByWeek(weekStart);
   if (!plan) return null;
-  const recipes = await repos.recipes.list(['library', 'suggested', 'archived']);
-  return toShoppingListDto(repos, plan, new Map(recipes.map((r) => [r.id, r.title])), await bringStatusFor(env, repos));
+  const [recipes, members] = await Promise.all([repos.recipes.list(['library', 'suggested', 'archived']), repos.members.list()]);
+  const titles = new Map(recipes.map((r) => [r.id, r.title]));
+  // Items from a fitness plan say whose plan they belong to.
+  for (const member of members) titles.set(fitnessSource(member.id), `Fitness-Plan ${member.name}`);
+  return toShoppingListDto(repos, plan, titles, await bringStatusFor(env, repos));
 }
 
 async function touchPlan(repos: Repos, listId: string): Promise<void> {

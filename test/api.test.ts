@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { RecipeInput } from '../src/shared/schemas';
 import type {
+  FitnessDto,
   ApiErrorBody,
   CatalogItemDto,
   NutritionDayDto,
@@ -230,6 +231,44 @@ describe('household flow: settings → recipes → plan → shopping list', () =
     expect(removed.plan.entries).toHaveLength(4);
     const readded = await api.json<{ plan: PlanDto }>('POST', `/api/plans/${WEEK}/entries`, { date: removable.date, slot: 'dinner', recipeId: recipeIds[3] });
     expect(readded.plan.entries.find((e) => e.date === removable.date)?.recipe.id).toBe(recipeIds[3]);
+
+    // ---- fitness: calculator, protein target, plan around the dishes of the week, shopping
+    const anna = settings.members.find((m) => m.name === 'Anna')!;
+    const mia = settings.members.find((m) => m.name === 'Mia')!;
+    const empty = await api.json<FitnessDto>('GET', `/api/fitness/${anna.id}?week=${WEEK}`);
+    expect(empty).toMatchObject({ profile: null, targets: null, days: [], hasPlan: true });
+    expect((await api.get(`/api/fitness/${mia.id}?week=${WEEK}`)).status).toBe(400); // no plan for children
+    expect((await api.get(`/api/fitness/unbekannt?week=${WEEK}`)).status).toBe(404);
+
+    const body = { sex: 'female', age: 34, heightCm: 168, weightKg: 64, activity: 'light', goal: 'lose', pace: 'normal', proteinTargetG: 130, meals: ['breakfast', 'lunch', 'snack', 'dinner'] };
+    expect((await api.send('PUT', `/api/fitness/${anna.id}?week=${WEEK}`, { ...body, age: 15 })).status).toBe(400);
+    const fitness = await api.json<FitnessDto>('PUT', `/api/fitness/${anna.id}?week=${WEEK}`, body);
+    expect(fitness.targets).toMatchObject({ proteinG: 130, recommendedProteinG: 130 });
+    expect(fitness.targets!.kcal).toBeLessThan(fitness.targets!.tdee);
+    expect(fitness.days).toHaveLength(7);
+    const planDay = fitness.days.find((d) => d.meals.some((m) => m.kind === 'planned'))!;
+    const fromPlan = planDay.meals.find((m) => m.kind === 'planned')!;
+    expect(readded.plan.entries.map((e) => e.recipe.id)).toContain(fromPlan.recipeId);
+    expect(fromPlan.macros!.proteinG).toBeGreaterThan(5);
+    // The dish of the week plan counts, the rest of the day is filled up to the chosen protein.
+    expect(planDay.meals.filter((m) => m.kind === 'suggested').length).toBeGreaterThanOrEqual(3);
+    expect(planDay.total.proteinG).toBeGreaterThanOrEqual(118);
+
+    const breakfast = planDay.meals.find((m) => m.slot === 'breakfast')!;
+    const swappedDay = (await api.json<FitnessDto>('POST', `/api/fitness/${anna.id}/swap`, { date: planDay.date, slot: 'breakfast' })).days.find((d) => d.date === planDay.date)!;
+    expect(swappedDay.meals.find((m) => m.slot === 'breakfast')?.title).not.toBe(breakfast.title);
+
+    const before = (await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${WEEK}`)).list.items.length;
+    const { added: fitnessItems } = await api.json<{ added: number }>('POST', `/api/fitness/${anna.id}/shopping`, { weekStart: WEEK });
+    expect(fitnessItems).toBeGreaterThan(3);
+    const withFitness = (await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${WEEK}`)).list;
+    expect(withFitness.items).toHaveLength(before + fitnessItems);
+    const mine = withFitness.items.filter((i) => i.recipeTitles.includes('Fitness-Plan Anna'));
+    expect(mine).toHaveLength(fitnessItems);
+    expect(mine.every((i) => i.manual && i.amount)).toBe(true);
+    // Adding again replaces the person's items instead of doubling them.
+    await api.json('POST', `/api/fitness/${anna.id}/shopping`, { weekStart: WEEK });
+    expect((await api.json<{ list: ShoppingListDto }>('GET', `/api/shopping/${WEEK}`)).list.items).toHaveLength(before + fitnessItems);
   });
 
   it('applies hard filters and prices when settings change', async () => {

@@ -36,7 +36,7 @@ export function assertWeekStart(weekStart: string): void {
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 1;
 
 /** Recipe pool and plan entries in one D1 round trip. */
-async function loadPoolWithEntries(
+export async function loadPoolWithEntries(
   repos: Repos,
   household: HouseholdContext,
   planId: string,

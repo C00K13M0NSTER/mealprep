@@ -13,6 +13,7 @@ import { ShoppingPage } from './routes/Shopping';
 import { WeekPage } from './routes/Week';
 
 // Pages that are not needed for offline reading are loaded on demand.
+const FitnessPage = lazy(() => import('./routes/Fitness').then((m) => ({ default: m.FitnessPage })));
 const ImportPage = lazy(() => import('./routes/Import').then((m) => ({ default: m.ImportPage })));
 const NutritionPage = lazy(() => import('./routes/Nutrition').then((m) => ({ default: m.NutritionPage })));
 const OnboardingPage = lazy(() => import('./routes/onboarding/Onboarding').then((m) => ({ default: m.OnboardingPage })));
@@ -93,6 +94,7 @@ export function App() {
         <Route path="/einkauf" element={<ShoppingPage />} />
         <Route path="/einkauf/:weekStart" element={<ShoppingPage />} />
         <Route path="/vorrat" element={<PantryPage />} />
+        <Route path="/fitness" element={<FitnessPage />} />
         <Route path="/profil" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/woche" replace />} />
       </Route>
