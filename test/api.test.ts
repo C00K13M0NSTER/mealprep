@@ -515,11 +515,15 @@ describe('import and AI availability', () => {
     expect(((await res.json()) as ApiErrorBody).code).toBe('ai_unavailable');
   });
 
-  it('refuses Instagram links and private addresses', async () => {
+  it('refuses Instagram links that are no post, and private addresses', async () => {
     const alpha = await login(ALPHA_PIN);
-    const insta = await alpha.send('POST', '/api/import/url', { url: 'https://www.instagram.com/p/abc123/' });
-    expect(insta.status).toBe(400);
-    expect(((await insta.json()) as ApiErrorBody).error).toContain('Caption');
+    const profile = await alpha.send('POST', '/api/import/url', { url: 'https://www.instagram.com/therawberry/' });
+    expect(profile.status).toBe(400);
+    expect(((await profile.json()) as ApiErrorBody).error).toContain('Beitrag oder Reel');
+    // A reel needs the AI to read its caption; without it nothing is fetched at all.
+    const reel = await alpha.send('POST', '/api/import/url', { url: 'https://www.instagram.com/reel/DXHJYQCAik1/' });
+    expect(reel.status).toBe(503);
+    expect(((await reel.json()) as ApiErrorBody).code).toBe('ai_unavailable');
     for (const url of ['http://localhost:8787/x', 'http://192.168.0.1/rezept', 'http://intranet/rezept']) {
       expect((await alpha.send('POST', '/api/import/url', { url })).status, url).toBe(400);
     }

@@ -1,12 +1,12 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { SOURCES, type SourceKey } from '../../shared/domain';
 import { importPhotosSchema, importTextSchema, importUrlSchema } from '../../shared/schemas';
 import type { ImportDraftDto } from '../../shared/types';
 import { Icon, type IconName } from '../components/icons';
 import { Button, Field, IconButton, Notice, PageHeader, Spinner, cx, useToast } from '../components/ui';
-import { ApiError, api, errorMessage } from '../lib/api';
+import { ApiError, api, errorMessage, keys } from '../lib/api';
 import { ImageError, downscaleImage } from '../lib/image';
 
 type Tab = 'link' | 'text' | 'photos';
@@ -22,6 +22,8 @@ const IMPORT_SOURCES = SOURCES.filter((source) => source.key !== 'generated' && 
 const MAX_PHOTOS = 6;
 /** Errors after which typing the recipe in by hand is the sensible next step. */
 const MANUAL_CODES = new Set(['ai_unavailable', 'no_recipe_found', 'extraction_failed']);
+/** Instagram answered, but the post holds no recipe text: screenshots of the video are the way. */
+const SCREENSHOT_CODES = new Set(['instagram_no_caption', 'instagram_no_recipe']);
 const SOURCE_REF_HINTS: Partial<Record<SourceKey, string>> = {
   jamie: 'Buchtitel + Seitenzahl',
   sizezero: 'Programm-Phase / Woche',
@@ -38,12 +40,13 @@ function normalizeUrl(raw: string): string {
   return !url || /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;
 }
 
-function isInstagramUrl(url: string): boolean {
-  try {
-    return /(^|\.)(instagram\.com|instagr\.am)$/i.test(new URL(url).hostname);
-  } catch {
-    return false;
+/** The first web address in what another app shared or the clipboard holds. */
+function firstUrl(...values: (string | null | undefined)[]): string | null {
+  for (const value of values) {
+    const match = value ? /https?:\/\/[^\s"<>]+/i.exec(value) : null;
+    if (match) return match[0];
   }
+  return null;
 }
 
 function toFieldErrors(issues: readonly { path: PropertyKey[]; message: string }[]): FieldErrors {
@@ -152,7 +155,40 @@ export function ImportPage() {
     onSuccess: ({ draft, warnings, method }) => navigate('/rezepte/neu', { state: { draft, warnings, method } }),
   });
   const busy = extract.isPending;
-  const offerManual = extract.error instanceof ApiError && MANUAL_CODES.has(extract.error.code ?? '');
+  const errorCode = extract.error instanceof ApiError ? (extract.error.code ?? '') : '';
+  const offerManual = MANUAL_CODES.has(errorCode);
+
+  const importLink = (url: string) => {
+    setLink(url);
+    setErrors({});
+    extract.mutate(() => api.importUrl(url));
+  };
+
+  // A link handed over by "Teilen" (share target, shortcut) is read right away.
+  const [params, setParams] = useSearchParams();
+  const sharedHandled = useRef(false);
+  useEffect(() => {
+    if (sharedHandled.current) return;
+    sharedHandled.current = true;
+    const shared = firstUrl(params.get('url'), params.get('text'), params.get('title'));
+    if (!shared) return;
+    setParams({}, { replace: true });
+    importLink(shared);
+    // Only once, with what the page was opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
+  const paste = async () => {
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip) return toast('Die Zwischenablage ist leer.', 'info');
+      setLink(firstUrl(clip) ?? clip);
+      setErrors({});
+    } catch {
+      toast('Der Zugriff auf die Zwischenablage wurde nicht erlaubt. Füge den Link bitte von Hand ein.', 'info');
+    }
+  };
 
   const switchTab = (next: Tab) => {
     setTab(next);
@@ -172,11 +208,15 @@ export function ImportPage() {
   };
 
   const linkUrl = normalizeUrl(link);
-  const linkIsInstagram = isInstagramUrl(linkUrl);
   const continueWithText = () => {
     setTextSource('instagram');
     setTextUrl(linkUrl);
     switchTab('text');
+  };
+  const continueWithPhotos = () => {
+    setPhotoSource('instagram');
+    setPhotoUrl(linkUrl);
+    switchTab('photos');
   };
 
   const photoLinkVisible = photoSource === 'instagram' || photoSource === 'kptncook';
@@ -277,40 +317,33 @@ export function ImportPage() {
                   <Field
                     label="Link zum Rezept"
                     error={errors.url}
-                    hint="Funktioniert mit jeder Rezept-Webseite, die strukturierte Rezeptdaten liefert, und mit Teilen-Links aus KptnCook."
+                    hint="Instagram-Reel oder -Beitrag, Teilen-Link aus KptnCook oder eine Rezept-Webseite."
                   >
                     {(field) => (
-                      <input
-                        {...field}
-                        className="input"
-                        type="url"
-                        inputMode="url"
-                        autoComplete="off"
-                        autoCapitalize="none"
-                        maxLength={1000}
-                        placeholder="https://…"
-                        value={link}
-                        onChange={(event) => setLink(event.target.value)}
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          {...field}
+                          className="input min-w-0 flex-1"
+                          type="url"
+                          inputMode="url"
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          maxLength={1000}
+                          placeholder="https://…"
+                          value={link}
+                          onChange={(event) => setLink(event.target.value)}
+                        />
+                        {canPaste ? (
+                          <Button icon="link" onClick={() => void paste()}>
+                            Einfügen
+                          </Button>
+                        ) : null}
+                      </div>
                     )}
                   </Field>
-                  {linkIsInstagram ? (
-                    <Notice
-                      tone="warn"
-                      action={
-                        <Button size="sm" icon="text" onClick={continueWithText}>
-                          Als Text einfügen
-                        </Button>
-                      }
-                    >
-                      Instagram-Links lassen sich nicht abrufen. Kopiere die Caption und füge sie als Text ein – den Link übernehmen wir
-                      als Quelle.
-                    </Notice>
-                  ) : (
-                    <p className="text-muted text-sm">
-                      Instagram-Links lassen sich nicht abrufen – nutze dafür „Text“ (Caption einfügen) oder „Fotos“ (Screenshots).
-                    </p>
-                  )}
+                  <p className="text-muted text-sm">
+                    Bei Instagram lesen wir den Text unter dem Reel. Steht das Rezept nur im Video, nimm „Fotos“ und lade Screenshots hoch.
+                  </p>
                 </>
               ) : tab === 'text' ? (
                 <>
@@ -500,7 +533,7 @@ export function ImportPage() {
                   size="lg"
                   icon="sparkle"
                   loading={busy}
-                  disabled={tab === 'link' ? linkIsInstagram : tab === 'photos' ? uploading > 0 || uploaded.length === 0 : false}
+                  disabled={tab === 'photos' ? uploading > 0 || uploaded.length === 0 : false}
                 >
                   {busy ? 'Rezept wird gelesen …' : 'Rezept auslesen'}
                 </Button>
@@ -525,6 +558,14 @@ export function ImportPage() {
                       <Icon name="edit" size={16} />
                       Manuell anlegen
                     </Link>
+                  ) : errorCode === 'instagram_blocked' ? (
+                    <Button size="sm" icon="text" onClick={continueWithText}>
+                      Caption einfügen
+                    </Button>
+                  ) : SCREENSHOT_CODES.has(errorCode) ? (
+                    <Button size="sm" icon="camera" onClick={continueWithPhotos}>
+                      Screenshots hochladen
+                    </Button>
                   ) : undefined
                 }
               >
@@ -534,10 +575,112 @@ export function ImportPage() {
           </div>
         </div>
 
+        {tab === 'link' ? (
+          <div className="mt-4 flex flex-col gap-3">
+            <KptnCookToday disabled={busy} onPick={(uid) => importLink(`https://mobile.kptncook.com/recipe/pinterest/${uid}`)} />
+            <ShareHelp />
+          </div>
+        ) : null}
+
         <p className="text-muted mt-5 text-sm">
           Importierte Rezepte sind nur für den privaten Gebrauch in eurem Haushalt bestimmt. Die Quelle wird immer mitgespeichert.
         </p>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ KptnCook and sharing
+const SUMMARY_CLASS =
+  'flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 font-bold [&::-webkit-details-marker]:hidden';
+
+/** The recipes KptnCook shows today. Loaded only when the section is opened. */
+function KptnCookToday({ disabled, onPick }: { disabled: boolean; onPick: (uid: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const today = useQuery({ queryKey: keys.kptncookToday, queryFn: api.kptncookToday, enabled: open, staleTime: 30 * 60_000, retry: false });
+  return (
+    <details className="card group" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className={SUMMARY_CLASS}>
+        Heute bei KptnCook
+        <Icon name="chevronRight" className="transition-transform group-open:rotate-90" />
+      </summary>
+      <div className="border-line border-t p-5">
+        {today.isPending ? (
+          <p className="text-muted inline-flex items-center gap-2">
+            <Spinner size={18} /> KptnCook wird gefragt …
+          </p>
+        ) : today.isError ? (
+          <Notice tone="warn">{errorMessage(today.error)}</Notice>
+        ) : today.data.recipes.length ? (
+          <ul className="flex flex-col">
+            {today.data.recipes.map((recipe) => (
+              <li key={recipe.uid} className="border-line flex items-center gap-3 border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold">{recipe.title}</p>
+                  <p className="text-muted text-sm">
+                    {[
+                      recipe.totalMin > 0 ? `${recipe.totalMin} Min.` : null,
+                      recipe.kcal !== null ? `${Math.round(recipe.kcal)} kcal` : null,
+                      recipe.proteinG !== null ? `${Math.round(recipe.proteinG)} g Eiweiß` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <Button size="sm" icon="plus" disabled={disabled} onClick={() => onPick(recipe.uid)}>
+                  Übernehmen
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted">Heute zeigt KptnCook keine Rezepte an.</p>
+        )}
+        <p className="text-muted mt-3 text-sm">
+          Für eure Favoriten: In KptnCook das Rezept öffnen, „Teilen“ antippen, den Link kopieren und oben einfügen.
+        </p>
+      </div>
+    </details>
+  );
+}
+
+/** How a link gets here straight from Instagram or KptnCook, without copying it. */
+function ShareHelp() {
+  const target = `${window.location.origin}/rezepte/import?url=`;
+  return (
+    <details className="card group">
+      <summary className={SUMMARY_CLASS}>
+        Direkt aus Instagram oder KptnCook teilen
+        <Icon name="chevronRight" className="transition-transform group-open:rotate-90" />
+      </summary>
+      <div className="border-line flex flex-col gap-4 border-t p-5">
+        <div>
+          <h3 className="font-bold">Am schnellsten ohne Einrichtung</h3>
+          <p className="text-muted mt-1">
+            Im Reel auf „Teilen“ und „Link kopieren“ tippen, hierher wechseln und „Einfügen“ drücken.
+          </p>
+        </div>
+        <div>
+          <h3 className="font-bold">iPhone und iPad: einmal einen Kurzbefehl anlegen</h3>
+          <ol className="text-muted mt-1 list-decimal space-y-1 pl-5">
+            <li>App „Kurzbefehle“ öffnen, oben auf „+“ tippen und den Kurzbefehl „Zu Mealprep“ nennen.</li>
+            <li>
+              Aktion „URL“ hinzufügen und eintragen: <code className="text-ink break-all">{target}</code> – direkt dahinter die Variable
+              „Kurzbefehleingabe“ einsetzen.
+            </li>
+            <li>Aktion „URLs öffnen“ dahinter setzen.</li>
+            <li>In den Details (ⓘ) „Im Share-Sheet anzeigen“ einschalten und als Eingabe nur „URLs“ lassen.</li>
+          </ol>
+          <p className="text-muted mt-1">Danach in Instagram oder KptnCook: „Teilen“ → „Zu Mealprep“.</p>
+        </div>
+        <div>
+          <h3 className="font-bold">Android</h3>
+          <p className="text-muted mt-1">
+            Mealprep über das Browser-Menü „App installieren“ auf den Startbildschirm legen. Danach erscheint „Mealprep“ beim Teilen in
+            der Liste der Apps.
+          </p>
+        </div>
+      </div>
+    </details>
   );
 }

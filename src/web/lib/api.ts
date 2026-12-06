@@ -14,6 +14,7 @@ import type {
   CatalogItemDto,
   FitnessDto,
   ImportDraftDto,
+  KptnCookTeaserDto,
   MemberDto,
   NutritionDayDto,
   PlanDto,
@@ -158,6 +159,7 @@ export const api = {
 
   // ---- import (always followed by the review step)
   importUrl: (url: string) => post<ImportDraftDto>('/api/import/url', { url }),
+  kptncookToday: () => get<{ recipes: KptnCookTeaserDto[] }>('/api/import/kptncook/today'),
   importText: (input: z.input<typeof importTextSchema>) => post<ImportDraftDto>('/api/import/text', input),
   importPhotos: (input: z.input<typeof importPhotosSchema>) => post<ImportDraftDto>('/api/import/photos', input),
 
@@ -210,6 +212,7 @@ export const keys = {
   settings: ['settings'] as const,
   nearbyStores: (postalCode: string) => ['stores-nearby', postalCode] as const,
   fitness: (memberId: string, weekStart: string) => ['fitness', memberId, weekStart] as const,
+  kptncookToday: ['kptncook-today'] as const,
   catalog: ['catalog'] as const,
   pantry: ['pantry'] as const,
   prices: ['prices'] as const,

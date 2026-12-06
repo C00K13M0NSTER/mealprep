@@ -230,8 +230,18 @@ export interface ImportDraftDto {
   /** Pre-filled recipe form values for the mandatory review step. */
   draft: RecipeInput;
   /** How the recipe was extracted. */
-  method: 'jsonld' | 'microdata' | 'llm';
+  method: 'jsonld' | 'microdata' | 'llm' | 'kptncook' | 'instagram';
   warnings: string[];
+}
+
+/** One of the recipes KptnCook shows everyone today, before it is imported. */
+export interface KptnCookTeaserDto {
+  uid: string;
+  title: string;
+  description: string;
+  totalMin: number;
+  kcal: number | null;
+  proteinG: number | null;
 }
 
 export interface NutritionDayDto {

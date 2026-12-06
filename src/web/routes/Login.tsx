@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Icon, Logo } from '../components/icons';
 import { cx, Spinner } from '../components/ui';
 import { api, errorMessage, keys } from '../lib/api';
+import { takeReturnTo } from '../lib/returnTo';
 
 const MIN_LENGTH = 4;
 const MAX_LENGTH = 8;
@@ -19,7 +20,7 @@ export function LoginPage() {
     mutationFn: (value: string) => api.login(value),
     onSuccess: (session) => {
       queryClient.setQueryData(keys.session, session);
-      navigate(session.onboardingDone ? '/woche' : '/willkommen', { replace: true });
+      navigate(session.onboardingDone ? (takeReturnTo() ?? '/woche') : '/willkommen', { replace: true });
     },
     onError: () => setPin(''),
   });

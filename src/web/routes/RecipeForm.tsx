@@ -39,7 +39,7 @@ import { ImageError, downscaleImage, imageUrlForKey } from '../lib/image';
 interface ImportState {
   draft: RecipeInput;
   warnings: string[];
-  method: 'jsonld' | 'microdata' | 'llm';
+  method: 'jsonld' | 'microdata' | 'kptncook' | 'llm';
 }
 
 interface IngredientRow {
@@ -247,7 +247,7 @@ function readImportState(state: unknown): ImportState | null {
   return {
     draft: { ...EMPTY_INPUT, ...draft },
     warnings: Array.isArray(warnings) ? warnings.filter((warning): warning is string => typeof warning === 'string') : [],
-    method: method === 'jsonld' || method === 'microdata' ? method : 'llm',
+    method: method === 'jsonld' || method === 'microdata' || method === 'kptncook' ? method : 'llm',
   };
 }
 
@@ -633,7 +633,9 @@ function RecipeForm({
             Bitte prüfe Zutaten, Mengen und Schritte – erst dann wird gespeichert.{' '}
             {imported.method === 'llm'
               ? 'Das Rezept wurde von der KI gelesen, dabei können sich Fehler einschleichen.'
-              : 'Die Daten stammen aus den strukturierten Rezeptangaben der Webseite.'}
+              : imported.method === 'kptncook'
+                ? 'Zutaten, Schritte und Nährwerte stammen direkt aus KptnCook.'
+                : 'Die Daten stammen aus den strukturierten Rezeptangaben der Webseite.'}
           </Notice>
           {imported.warnings.map((warning, index) => (
             <Notice key={index} tone="warn">

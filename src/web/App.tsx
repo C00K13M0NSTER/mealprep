@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { Layout } from './components/Layout';
 import { PageLoader } from './components/ui';
 import { ApiError, api, keys, SESSION_CACHE_KEY, UNAUTHORIZED_EVENT } from './lib/api';
+import { rememberReturnTo } from './lib/returnTo';
 import type { SessionDto } from '../shared/types';
 import { CookModePage } from './routes/CookMode';
 import { LoginPage } from './routes/Login';
@@ -63,7 +64,11 @@ export function App() {
   }
   if (session.isPending) return <PageLoader />;
   if (!current) {
-    if (session.error instanceof ApiError && session.error.status === 401) return <Navigate to="/login" replace />;
+    if (session.error instanceof ApiError && session.error.status === 401) {
+      // Someone opened a link into the app (e.g. shared a reel to it): go there after the login.
+      rememberReturnTo(location.pathname + location.search);
+      return <Navigate to="/login" replace />;
+    }
     return (
       <div className="page">
         <PageLoader label="Keine Verbindung zum Server. Bitte lade die Seite neu." />
