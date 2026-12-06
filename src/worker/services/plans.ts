@@ -154,6 +154,7 @@ export async function buildPlanDto(
       suggestions: dtoEntries.filter((e) => e.recipe.status === 'suggested' && !e.leftoverOf).length,
     },
     mainStore: household.settings.mainStore,
+    mainStoreBranch: (household.settings.mainStore && household.settings.storeBranches[household.settings.mainStore]) || null,
     shoppingCount,
     notices,
   };

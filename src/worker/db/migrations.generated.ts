@@ -27,4 +27,8 @@ export const MIGRATIONS: Migration[] = [
     name: "0005_app_config.sql",
     sql: "-- Values the app keeps for itself. Today: the session signing key that is generated on\n-- first use when no SESSION_SECRET is configured, so a PIN is all a new setup needs.\nCREATE TABLE app_config (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL\n);\n",
   },
+  {
+    name: "0006_store_branches.sql",
+    sql: "-- Postal code of the household and the branch it shops at per chain\n-- (found through the nearby-market search, CLAUDE.md §6.1 step 1).\nALTER TABLE tenant_settings ADD COLUMN postal_code TEXT;\nALTER TABLE tenant_settings ADD COLUMN store_branches_json TEXT NOT NULL DEFAULT '{}';\n",
+  },
 ];

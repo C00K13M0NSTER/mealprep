@@ -19,6 +19,7 @@ import type {
   RecipeCardDto,
   RecipeDetailDto,
   SessionDto,
+  NearbyStoresDto,
   SettingsDto,
   ShoppingListDto,
   SwapAlternativeDto,
@@ -102,6 +103,7 @@ export const api = {
   // ---- settings & household
   settings: () => get<SettingsDto>('/api/settings'),
   patchSettings: (values: SettingsPatch) => patch<SettingsDto>('/api/settings', values),
+  nearbyStores: (postalCode: string) => get<NearbyStoresDto>(`/api/stores/nearby?plz=${encodeURIComponent(postalCode)}`),
   createMember: (input: MemberInput) => post<{ id: string; members: MemberDto[] }>('/api/members', input),
   updateMember: (id: string, input: MemberInput) => put<{ members: MemberDto[] }>(`/api/members/${id}`, input),
   deleteMember: (id: string) => del<{ members: MemberDto[] }>(`/api/members/${id}`),
@@ -199,6 +201,7 @@ export const api = {
 export const keys = {
   session: ['session'] as const,
   settings: ['settings'] as const,
+  nearbyStores: (postalCode: string) => ['stores-nearby', postalCode] as const,
   catalog: ['catalog'] as const,
   pantry: ['pantry'] as const,
   prices: ['prices'] as const,

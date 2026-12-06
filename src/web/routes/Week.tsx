@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { addDays, formatDayMonth, weekdayIndex } from '../../shared/dates';
 import { SLOTS, STORES, WEEKDAYS, labelOf, type SlotKey } from '../../shared/domain';
+import { StoreLogo } from '../components/stores';
 import type { PlanDto, PlanEntryDto, SwapAlternativeDto } from '../../shared/types';
 import { formatCents } from '../../shared/units';
 import { Icon } from '../components/icons';
@@ -340,11 +341,15 @@ function StatsBar({
         <div>
           <h2 className="section-title">Supermarkt</h2>
           {store ? (
-            <p className="mt-2">
-              <span className="rounded-lg px-3 py-1 text-lg font-extrabold" style={{ background: store.color, color: store.text }}>
-                {store.label}
-              </span>
-            </p>
+            <div className="mt-2 flex items-center gap-3">
+              <StoreLogo store={store.key} className="h-10 w-16 shrink-0" />
+              {plan.mainStoreBranch ? (
+                <p className="min-w-0 text-sm leading-tight">
+                  <span className="block truncate font-bold">{plan.mainStoreBranch.name}</span>
+                  <span className="text-muted block truncate">{plan.mainStoreBranch.street || plan.mainStoreBranch.city}</span>
+                </p>
+              ) : null}
+            </div>
           ) : (
             <Link to="/profil" className="text-forest-800 mt-1 inline-block font-semibold underline underline-offset-2">
               Markt wählen

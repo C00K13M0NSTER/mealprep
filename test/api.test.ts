@@ -54,6 +54,8 @@ async function setupHousehold(pin: string): Promise<{ api: Client; recipeIds: st
   await api.json('PATCH', '/api/settings', {
     stores: ['rewe', 'lidl'],
     mainStore: 'rewe',
+    postalCode: '50823',
+    storeBranches: { rewe: { name: 'REWE City', street: 'Venloer Straße 287', postalCode: '50823', city: 'Köln' } },
     weeklyBudgetCents: 15000,
     cookDays: [0, 1, 2, 3, 4],
     equipment: ['stove', 'oven'],
@@ -69,6 +71,19 @@ async function setupHousehold(pin: string): Promise<{ api: Client; recipeIds: st
 }
 
 describe('household flow: settings → recipes → plan → shopping list', () => {
+  it('remembers the market of a chain only while the chain is selected', async () => {
+    const api = await login(BETA_PIN);
+    const branch = { name: 'Lidl', street: 'Hornstraße 88', postalCode: '50823', city: 'Köln' };
+    const saved = await api.json<SettingsDto>('PATCH', '/api/settings', { stores: ['lidl', 'penny'], mainStore: 'lidl', postalCode: '50823', storeBranches: { lidl: branch } });
+    expect(saved).toMatchObject({ postalCode: '50823', storeBranches: { lidl: branch } });
+
+    const without = await api.json<SettingsDto>('PATCH', '/api/settings', { stores: ['penny'], mainStore: 'penny' });
+    expect(without.storeBranches).toEqual({});
+    expect(without.postalCode).toBe('50823');
+
+    expect((await api.send('PATCH', '/api/settings', { postalCode: '5082' })).status).toBe(400);
+    expect((await api.get('/api/stores/nearby?plz=abc')).status).toBe(400);
+  });
   it('runs end to end for one household', async () => {
     const { api, recipeIds } = await setupHousehold(ALPHA_PIN);
 
@@ -107,6 +122,7 @@ describe('household flow: settings → recipes → plan → shopping list', () =
     expect(plan.stats.avgKcal).toBeGreaterThan(200);
     expect((plan.stats.proteinPct ?? 0) + (plan.stats.carbsPct ?? 0) + (plan.stats.fatPct ?? 0)).toBeGreaterThanOrEqual(99);
     expect(plan.mainStore).toBe('rewe');
+    expect(plan.mainStoreBranch).toMatchObject({ name: 'REWE City', street: 'Venloer Straße 287' });
 
     const generated = plan.entries.filter((e) => e.recipe.status === 'suggested');
     for (const entry of generated) {

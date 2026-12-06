@@ -4,16 +4,16 @@
  */
 
 export const STORES = [
-  { key: 'edeka', label: 'EDEKA', color: '#FFD500', text: '#1B3C8C', priceFactor: 1.08 },
-  { key: 'rewe', label: 'REWE', color: '#CC071E', text: '#FFFFFF', priceFactor: 1.05 },
-  { key: 'lidl', label: 'Lidl', color: '#0050AA', text: '#FFF000', priceFactor: 0.93 },
-  { key: 'kaufland', label: 'Kaufland', color: '#E10915', text: '#FFFFFF', priceFactor: 0.97 },
-  { key: 'aldi_sued', label: 'ALDI Süd', color: '#00205B', text: '#FFFFFF', priceFactor: 0.92 },
-  { key: 'aldi_nord', label: 'ALDI Nord', color: '#00529F', text: '#FFFFFF', priceFactor: 0.92 },
-  { key: 'netto', label: 'Netto', color: '#FFE500', text: '#D20A11', priceFactor: 0.94 },
-  { key: 'penny', label: 'Penny', color: '#CD1414', text: '#FFFFFF', priceFactor: 0.94 },
-  { key: 'norma', label: 'Norma', color: '#E30613', text: '#FFFFFF', priceFactor: 0.93 },
-  { key: 'globus', label: 'Globus', color: '#E2001A', text: '#FFFFFF', priceFactor: 1.02 },
+  { key: 'edeka', label: 'EDEKA', priceFactor: 1.08 },
+  { key: 'rewe', label: 'REWE', priceFactor: 1.05 },
+  { key: 'lidl', label: 'Lidl', priceFactor: 0.93 },
+  { key: 'kaufland', label: 'Kaufland', priceFactor: 0.97 },
+  { key: 'aldi_sued', label: 'ALDI Süd', priceFactor: 0.92 },
+  { key: 'aldi_nord', label: 'ALDI Nord', priceFactor: 0.92 },
+  { key: 'netto', label: 'Netto', priceFactor: 0.94 },
+  { key: 'penny', label: 'Penny', priceFactor: 0.94 },
+  { key: 'norma', label: 'Norma', priceFactor: 0.93 },
+  { key: 'globus', label: 'Globus', priceFactor: 1.02 },
 ] as const;
 export type StoreKey = (typeof STORES)[number]['key'];
 export const STORE_KEYS = STORES.map((s) => s.key) as [StoreKey, ...StoreKey[]];

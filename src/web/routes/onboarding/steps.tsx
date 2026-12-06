@@ -14,11 +14,20 @@ import {
   WEEKDAYS,
   WEEKDAYS_SHORT,
   type SlotKey,
+  type StoreKey,
 } from '../../../shared/domain';
-import { BUDGET_MAX_CENTS, BUDGET_MIN_CENTS, type MemberInput, type SettingsPatch } from '../../../shared/schemas';
-import type { MemberDto, SettingsDto } from '../../../shared/types';
+import {
+  BUDGET_MAX_CENTS,
+  BUDGET_MIN_CENTS,
+  POSTAL_CODE_PATTERN,
+  type MemberInput,
+  type SettingsPatch,
+  type StoreBranch,
+} from '../../../shared/schemas';
+import type { MemberDto, NearbyStoreDto, SettingsDto } from '../../../shared/types';
 import { formatCents } from '../../../shared/units';
 import { Icon } from '../../components/icons';
+import { branchAddress, formatDistance, StoreLogo } from '../../components/stores';
 import { Button, Chip, cx, Field, IconButton, Notice, Stepper, Toggle, useToast } from '../../components/ui';
 import { api, errorMessage, keys } from '../../lib/api';
 
@@ -40,37 +49,160 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 // ------------------------------------------------------------------ 1. stores
+const sameBranch = (a: StoreBranch | undefined, b: StoreBranch) => !!a && a.street === b.street && a.postalCode === b.postalCode && a.name === b.name;
+
 export function StoresStep({ settings, update }: StepProps) {
-  const select = (key: SettingsDto['stores'][number]) => {
-    const stores = toggle(settings.stores, key);
-    const mainStore = stores.includes(settings.mainStore as never) ? settings.mainStore : (stores[0] ?? null);
-    update({ stores, mainStore });
+  const [postalCode, setPostalCode] = useState(settings.postalCode ?? '');
+  const [searched, setSearched] = useState<string | null>(null);
+  const nearby = useQuery({
+    queryKey: keys.nearbyStores(searched ?? ''),
+    queryFn: () => api.nearbyStores(searched ?? ''),
+    enabled: searched !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const found = nearby.data?.stores ?? [];
+
+  /** Selects or deselects a chain; `branch` says which market of it the household uses. */
+  const setChain = (key: StoreKey, selected: boolean, branch?: StoreBranch) => {
+    const stores = selected ? [...settings.stores.filter((s) => s !== key), key] : settings.stores.filter((s) => s !== key);
+    const storeBranches = { ...settings.storeBranches };
+    if (selected && branch) storeBranches[key] = branch;
+    if (!selected) delete storeBranches[key];
+    const mainStore = settings.mainStore && stores.includes(settings.mainStore) ? settings.mainStore : (stores[0] ?? null);
+    update({ stores, mainStore, storeBranches });
   };
+  const toBranch = ({ name, street, postalCode: code, city }: NearbyStoreDto): StoreBranch => ({ name, street, postalCode: code, city });
+
   return (
     <div>
+      <section aria-labelledby="stores-nearby" className="card mb-6 p-4 sm:p-5">
+        <h3 id="stores-nearby" className="text-lg font-bold">
+          Märkte in eurer Nähe
+        </h3>
+        <form
+          className="mt-3 flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!POSTAL_CODE_PATTERN.test(postalCode)) return;
+            if (postalCode !== settings.postalCode) update({ postalCode });
+            setSearched(postalCode);
+          }}
+        >
+          <Field label="Postleitzahl" className="w-40">
+            {(props) => (
+              <input
+                {...props}
+                className="input"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                pattern="\d{5}"
+                maxLength={5}
+                placeholder="z. B. 50823"
+                value={postalCode}
+                onChange={(event) => setPostalCode(event.target.value.replace(/\D/g, ''))}
+              />
+            )}
+          </Field>
+          <Button type="submit" variant="primary" icon="search" loading={nearby.isFetching} disabled={!POSTAL_CODE_PATTERN.test(postalCode)}>
+            Märkte suchen
+          </Button>
+        </form>
+        <p className="text-muted mt-2 text-sm">
+          Gesucht wird in den Karten von OpenStreetMap (über den Dienst Photon von komoot). Dorthin geht nur die Postleitzahl.
+        </p>
+
+        {nearby.isError ? (
+          <div className="mt-4">
+            <Notice tone="warn">{errorMessage(nearby.error)}</Notice>
+          </div>
+        ) : null}
+        {nearby.data && !found.length ? (
+          <div className="mt-4">
+            <Notice>Rund um {nearby.data.postalCode} haben wir keinen Markt dieser Ketten gefunden. Wählt eure Märkte einfach unten aus.</Notice>
+          </div>
+        ) : null}
+        {found.length ? (
+          <>
+            <p className="mt-4 font-semibold">
+              Rund um {nearby.data?.postalCode}
+              {nearby.data?.city ? ` ${nearby.data.city}` : ''} – tippt an, wo ihr einkauft:
+            </p>
+            <ul className="mt-2 grid gap-2 lg:grid-cols-2">
+              {found.map((store) => {
+                const chosen = settings.stores.includes(store.store) && sameBranch(settings.storeBranches[store.store], store);
+                const isMain = chosen && settings.mainStore === store.store;
+                return (
+                  <li key={`${store.store}-${store.street}-${store.postalCode}-${store.name}`}>
+                    <button
+                      type="button"
+                      aria-pressed={chosen}
+                      onClick={() => setChain(store.store, !chosen, toBranch(store))}
+                      className={cx(
+                        'flex min-h-16 w-full items-center gap-3 rounded-2xl border-2 bg-white px-3 py-2 text-left transition-colors',
+                        chosen ? 'border-forest-800 shadow-(--shadow-card)' : 'border-line hover:border-forest-200',
+                      )}
+                    >
+                      <StoreLogo store={store.store} className="h-10 w-14 shrink-0" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-bold">{store.name}</span>
+                        <span className="text-muted block truncate text-sm">{branchAddress(store) || 'Adresse nicht bekannt'}</span>
+                      </span>
+                      <span className="shrink-0 text-right text-sm">
+                        <span className="text-muted block tabular-nums">{formatDistance(store.distanceM)}</span>
+                        {chosen ? (
+                          <span className="text-forest-800 inline-flex items-center gap-1 font-bold">
+                            <Icon name="check" size={13} strokeWidth={3} /> {isMain ? 'Hauptmarkt' : 'Ausgewählt'}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                    {chosen && !isMain ? (
+                      <button
+                        type="button"
+                        onClick={() => update({ mainStore: store.store })}
+                        className="text-forest-800 min-h-11 w-full rounded-full text-sm font-semibold underline underline-offset-2"
+                      >
+                        Als Hauptmarkt
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="text-muted mt-2 text-xs">Kartendaten © OpenStreetMap-Mitwirkende. Entfernung ab der Mitte des Postleitzahlgebiets.</p>
+          </>
+        ) : null}
+      </section>
+
+      <h3 className="mb-3 text-lg font-bold">Alle Ketten</h3>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {STORES.map((store) => {
           const selected = settings.stores.includes(store.key);
           const isMain = settings.mainStore === store.key;
+          const branch = selected ? settings.storeBranches[store.key] : undefined;
+          const nearest = found.find((f) => f.store === store.key);
           return (
             <li key={store.key} className="relative">
               <button
                 type="button"
                 aria-pressed={selected}
-                onClick={() => select(store.key)}
+                aria-label={store.label}
+                onClick={() => setChain(store.key, !selected, nearest && toBranch(nearest))}
                 className={cx(
-                  'flex h-24 w-full flex-col items-center justify-center gap-1 rounded-3xl border-2 bg-white font-extrabold transition-colors',
+                  'flex h-28 w-full flex-col items-center justify-center gap-1 rounded-3xl border-2 bg-white px-2 transition-colors',
                   selected ? 'border-forest-800 shadow-(--shadow-card)' : 'border-line hover:border-forest-200',
                 )}
               >
-                <span className="rounded-lg px-3 py-1 text-lg" style={{ background: store.color, color: store.text }}>
-                  {store.label}
-                </span>
+                <StoreLogo store={store.key} className="h-11 w-24" />
                 {selected ? (
                   <span className="text-forest-800 inline-flex items-center gap-1 text-xs font-bold">
                     <Icon name="check" size={13} strokeWidth={3} /> {isMain ? 'Hauptmarkt' : 'Ausgewählt'}
                   </span>
-                ) : null}
+                ) : (
+                  <span className="text-muted text-xs font-semibold">{store.label}</span>
+                )}
+                {branch?.street ? <span className="text-muted w-full truncate text-center text-xs">{branch.street}</span> : null}
               </button>
               {selected && !isMain ? (
                 <button
@@ -91,7 +223,6 @@ export function StoresStep({ settings, update }: StepProps) {
     </div>
   );
 }
-
 // ------------------------------------------------------------------ members
 const AVATARS = ['🧑', '👩', '👨', '🧒', '👧', '👦', '👵', '👴'];
 

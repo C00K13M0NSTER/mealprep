@@ -9,7 +9,7 @@ import type {
   StoreKey,
   UnitKey,
 } from './domain';
-import type { RecipeInput, Settings, TasteProfile } from './schemas';
+import type { RecipeInput, Settings, StoreBranch, TasteProfile } from './schemas';
 
 /** API response DTOs. Inputs are described by the Zod schemas in `schemas.ts`. */
 
@@ -34,6 +34,19 @@ export interface MemberDto {
 
 export interface SettingsDto extends Settings {
   members: MemberDto[];
+}
+
+/** A market of one of our chains near the household. */
+export interface NearbyStoreDto extends StoreBranch {
+  store: StoreKey;
+  /** From the centre of the postal code area. */
+  distanceM: number;
+}
+
+export interface NearbyStoresDto {
+  postalCode: string;
+  city: string;
+  stores: NearbyStoreDto[];
 }
 
 export interface CatalogItemDto {
@@ -136,6 +149,8 @@ export interface PlanDto {
   entries: PlanEntryDto[];
   stats: PlanStatsDto;
   mainStore: StoreKey | null;
+  /** The branch of the main store the household chose, if any. */
+  mainStoreBranch: StoreBranch | null;
   shoppingCount: number;
   /** German hints, e.g. when the recipe pool is too small for the filters. */
   notices: string[];

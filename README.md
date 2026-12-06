@@ -9,6 +9,7 @@ Läuft auf Cloudflare Workers (Hono + D1), Frontend mit React, Vite und Tailwind
 
 - **PIN-Login** pro Haushalt (Mandant), Sitzung per signiertem Cookie, Schutz vor Durchprobieren.
 - **Onboarding** in acht Schritten: Märkte, Budget und Personen, Ernährung, Ziele, Kochtage, Küchengeräte, Abneigungen pro Person, Favoriten ↔ Neues. Alles bleibt im Profil änderbar.
+- **Märkte in der Nähe**: Nach Eingabe der Postleitzahl zeigt die App die nächsten Filialen der zehn Ketten mit Straße und Entfernung; die gewählte Filiale steht dann im Wochenplan. Die Suche läuft über OpenStreetMap (Dienst Photon von komoot, kostenlos, ohne Schlüssel) – übermittelt wird nur die Postleitzahl.
 - **Wochenplan**: mischt eure Favoriten mit neuen Vorschlägen, hält Allergien, Abneigungen, Geräte, Kochzeit und Budget ein, begründet jede Auswahl. Tauschen (auch mit Freitext-Wunsch), Sperren, Portionen, Entfernen, „Gekocht" mit Bewertung, Neu planen.
 - **Neuvorschläge**: Das System entwirft jede Woche neue Gerichte im Stil eurer Lieblingsrezepte. Jeder Vorschlag wird vor dem Speichern gegen eure Vorgaben geprüft; Nährwerte und Preis werden aus dem eigenen Zutatenkatalog berechnet. Das Geschmacksprofil ist im Profil sichtbar und editierbar. Gerichte ohne Foto bekommen ein KI-Bild, das als solches gekennzeichnet ist.
 - **Rezepte**: Bibliothek mit Suche und Filtern, Portionsrechner, Kochmodus (große Schrift, Timer, Display bleibt an), eigenes Anlegen, Import per Link (schema.org), Text oder Foto – immer mit Prüfschritt vor dem Speichern.
@@ -229,3 +230,7 @@ den ersten, die übrigen folgen am Wochenende einzeln in den 5-Minuten-Läufen, 
 Importierte Rezepte sind nur für den privaten Gebrauch im eigenen Haushalt gedacht. Es gibt kein Teilen über
 Haushalte hinweg und kein automatisches Massen-Abrufen von Webseiten; Quelle und Link werden immer mitgespeichert.
 Preise sind Schätzwerte und in der App mit „ca." gekennzeichnet.
+
+Die Marktsuche nutzt Kartendaten von © OpenStreetMap-Mitwirkenden (ODbL); Webseiten der Supermärkte werden nicht
+ausgelesen. Die Logos der Märkte stammen von Wikimedia Commons (dort als gemeinfrei eingestuft), bleiben Marken der
+jeweiligen Unternehmen und bezeichnen nur den gewählten Markt – Quellen in `src/web/assets/stores/README.md`.

@@ -102,6 +102,8 @@ function rowToSettings(row: SettingsRow): Settings {
   return {
     stores: safeJsonParse(row.storesJson, DEFAULT_SETTINGS.stores),
     mainStore: (row.mainStore as Settings['mainStore']) ?? null,
+    postalCode: row.postalCode ?? null,
+    storeBranches: safeJsonParse(row.storeBranchesJson, DEFAULT_SETTINGS.storeBranches),
     weeklyBudgetCents: row.weeklyBudgetCents,
     kidFriendly: row.kidFriendly,
     diet: row.diet as Settings['diet'],
@@ -128,6 +130,8 @@ function settingsToRow(tenantId: string, s: Settings): SettingsRow {
     tenantId,
     storesJson: JSON.stringify(s.stores),
     mainStore: s.mainStore,
+    postalCode: s.postalCode,
+    storeBranchesJson: JSON.stringify(s.storeBranches),
     weeklyBudgetCents: s.weeklyBudgetCents,
     diet: s.diet,
     restrictionsJson: JSON.stringify(s.restrictions),
@@ -163,6 +167,8 @@ export function settingsRepo(db: Db, tenantId: string) {
       const next: Settings = { ...(await get()), ...patch };
       if (next.mainStore && !next.stores.includes(next.mainStore)) next.stores = [...next.stores, next.mainStore];
       if (!next.mainStore && next.stores.length) next.mainStore = next.stores[0] ?? null;
+      // A branch only makes sense for a chain the household shops at.
+      next.storeBranches = Object.fromEntries(Object.entries(next.storeBranches).filter(([store]) => (next.stores as string[]).includes(store)));
       const row = settingsToRow(tenantId, next);
       const { tenantId: _omit, ...set } = row;
       await db.insert(tenantSettings).values(row).onConflictDoUpdate({ target: tenantSettings.tenantId, set });

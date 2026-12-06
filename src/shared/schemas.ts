@@ -61,9 +61,24 @@ export const macroTargetsSchema = z.object({
   fatPct: z.number().min(5).max(80),
 });
 
+export const POSTAL_CODE_PATTERN = /^\d{5}$/;
+
+/** The concrete market of a chain, as found by the nearby search. */
+export const storeBranchSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  street: z.string().trim().max(120),
+  postalCode: z.string().trim().max(10),
+  city: z.string().trim().max(80),
+});
+export type StoreBranch = z.infer<typeof storeBranchSchema>;
+
 export const settingsSchema = z.object({
   stores: z.array(z.enum(STORE_KEYS)).max(10),
   mainStore: z.enum(STORE_KEYS).nullable(),
+  /** German postal code; only used to find the markets nearby. */
+  postalCode: z.string().regex(POSTAL_CODE_PATTERN).nullable(),
+  /** Where exactly the household shops, per chain. */
+  storeBranches: z.partialRecord(z.enum(STORE_KEYS), storeBranchSchema),
   weeklyBudgetCents: z.number().int().min(BUDGET_MIN_CENTS).max(BUDGET_MAX_CENTS),
   kidFriendly: z.boolean(),
   diet: z.enum(DIET_KEYS),
@@ -99,6 +114,8 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 export const DEFAULT_SETTINGS: Settings = {
   stores: [],
   mainStore: null,
+  postalCode: null,
+  storeBranches: {},
   weeklyBudgetCents: 9000,
   kidFriendly: false,
   diet: 'omnivore',

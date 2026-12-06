@@ -77,6 +77,8 @@ export const tenantSettings = sqliteTable('tenant_settings', {
   tenantId: text('tenant_id').primaryKey(),
   storesJson: text('stores_json').notNull().default('[]'),
   mainStore: text('main_store'),
+  postalCode: text('postal_code'),
+  storeBranchesJson: text('store_branches_json').notNull().default('{}'),
   weeklyBudgetCents: integer('weekly_budget_cents').notNull().default(9000),
   diet: text('diet').notNull().default('omnivore'),
   restrictionsJson: text('restrictions_json').notNull().default('[]'),
