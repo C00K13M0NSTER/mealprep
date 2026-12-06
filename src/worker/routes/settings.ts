@@ -41,8 +41,10 @@ settingsRoutes.get('/stores/nearby', async (c) => {
     if (error instanceof StoreLookupError && error.kind === 'not_found') {
       throw new HttpError(404, 'Zu dieser Postleitzahl haben wir nichts gefunden.', 'postal_code_unknown');
     }
-    console.error(JSON.stringify({ level: 'error', scope: 'stores-nearby', detail: error instanceof Error ? error.message.slice(0, 120) : 'unknown' }));
-    throw new HttpError(503, 'Die Marktsuche ist gerade nicht erreichbar. Ihr könnt eure Märkte auch direkt auswählen.', 'stores_unavailable');
+    const reason = error instanceof Error ? error.message.slice(0, 120) : 'unknown';
+    console.error(JSON.stringify({ level: 'error', scope: 'stores-nearby', detail: reason }));
+    // The reason names only the map service and its status, so it may travel with the answer.
+    throw new HttpError(503, 'Die Marktsuche ist gerade nicht erreichbar. Ihr könnt eure Märkte auch direkt auswählen.', 'stores_unavailable', { reason });
   }
 });
 
