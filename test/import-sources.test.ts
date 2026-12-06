@@ -127,13 +127,11 @@ describe('Instagram import', () => {
     const seen: string[] = [];
     const ok = async (input: string) => {
       seen.push(input);
-      // The first request is turned away, the second answered – as seen from Cloudflare.
-      if (seen.length === 1) return new Response('', { status: 429 });
       return new Response(page('Marie Walk auf Instagram: &quot;Rezept: 200 g Reis kochen.&quot;'), { headers: { 'content-type': 'text/html' } });
     };
     const post = await fetchInstagramPost('https://www.instagram.com/therawberry/reel/DXHJYQCAik1/?utm_source=ig_web', ok);
     // Asked without the tracking parameters and without the account in the path.
-    expect(seen).toEqual(['https://www.instagram.com/reel/DXHJYQCAik1/', 'https://www.instagram.com/reel/DXHJYQCAik1/']);
+    expect(seen).toEqual(['https://www.instagram.com/reel/DXHJYQCAik1/']);
     expect(post.caption).toBe('Rezept: 200 g Reis kochen.');
   });
 });

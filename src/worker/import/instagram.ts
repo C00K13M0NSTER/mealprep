@@ -11,7 +11,6 @@
 
 const TIMEOUT_MS = 12_000;
 const MAX_HTML_BYTES = 1_500_000;
-const RETRY_AFTER_MS = 700;
 const USER_AGENT = 'mealprep-link-preview/1.0 (private household recipe import; one request per pasted link)';
 
 export type InstagramErrorKind = 'not_a_post' | 'blocked' | 'no_caption';
@@ -115,23 +114,20 @@ export async function fetchInstagramPost(
   const post = parseInstagramUrl(link);
   if (!post) throw new InstagramError('not_a_post', 'not a link to a post or reel');
   const url = `https://www.instagram.com/${post.kind}/${post.code}/`;
-  let refusal = new InstagramError('blocked', 'instagram not asked');
-  // Now and then Instagram turns a request away that it answers a moment later, so it is asked a second time.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
-    try {
-      const response = await fetcher(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'de-DE,de;q=0.9' },
-        // A redirect leads to the login page: that is a refusal, not something to follow.
-        redirect: 'manual',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!response.ok) throw new InstagramError('blocked', `instagram answered ${response.status}`);
-      return parseInstagramPreview(await readText(response), url);
-    } catch (error) {
-      if (error instanceof InstagramError && error.kind !== 'blocked') throw error;
-      refusal = error instanceof InstagramError ? error : new InstagramError('blocked', `instagram request failed: ${error instanceof Error ? error.name : 'unknown'}`);
-    }
+  let response: Response;
+  try {
+    response = await fetcher(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'de-DE,de;q=0.9' },
+      // A redirect leads to the login page: that is a refusal, not something to follow.
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new InstagramError('blocked', `instagram request failed: ${error instanceof Error ? error.name : 'unknown'}`);
   }
-  throw refusal;
+  // Seen from Cloudflare: about every third request is sent to the login page (302), depending on
+  // the address it happens to leave from. Asking again here does not help – it leaves from the
+  // same address. The import page repeats the whole call instead.
+  if (!response.ok) throw new InstagramError('blocked', `instagram answered ${response.status}`);
+  return parseInstagramPreview(await readText(response), url);
 }

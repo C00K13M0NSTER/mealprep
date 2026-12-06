@@ -40,6 +40,23 @@ function normalizeUrl(raw: string): string {
   return !url || /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;
 }
 
+/**
+ * Instagram turns away about every third request that reaches it through Cloudflare,
+ * depending on the address the request happens to leave from. A new call usually leaves
+ * from another one, so a refused import is repeated twice before the user is asked to
+ * paste the caption.
+ */
+async function importUrlPatiently(url: string): Promise<ImportDraftDto> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await api.importUrl(url);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'instagram_blocked' || attempt >= 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+  }
+}
+
 /** The first web address in what another app shared or the clipboard holds. */
 function firstUrl(...values: (string | null | undefined)[]): string | null {
   for (const value of values) {
@@ -161,7 +178,7 @@ export function ImportPage() {
   const importLink = (url: string) => {
     setLink(url);
     setErrors({});
-    extract.mutate(() => api.importUrl(url));
+    extract.mutate(() => importUrlPatiently(url));
   };
 
   // A link handed over by "Teilen" (share target, shortcut) is read right away.
@@ -244,7 +261,7 @@ export function ImportPage() {
     if (tab === 'link') {
       const parsed = importUrlSchema.safeParse({ url: linkUrl });
       found = parsed.success ? webUrlError('url', linkUrl) : toFieldErrors(parsed.error.issues);
-      run = () => api.importUrl(linkUrl);
+      run = () => importUrlPatiently(linkUrl);
     } else if (tab === 'text') {
       const input = { text, source: textSource, sourceUrl: normalizeUrl(textUrl) || null, sourceRef: textRef.trim() || null };
       const parsed = importTextSchema.safeParse(input);
