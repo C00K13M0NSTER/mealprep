@@ -430,7 +430,7 @@ function DishPanel({
   return (
     <article className="animate-fade-up flex min-w-0 flex-col lg:min-h-0 lg:flex-1" aria-busy={busy || undefined}>
       <Link to={`/rezepte/${recipe.id}`} className={cx('relative block shrink-0 lg:h-[42%] lg:min-h-40', LOW_PHOTO)} tabIndex={-1} aria-hidden="true">
-        <RecipeImage recipe={recipe} className="aspect-[16/9] w-full lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
+        <RecipeImage recipe={recipe} eager className="aspect-[16/9] w-full lg:absolute lg:inset-0 lg:aspect-auto lg:h-full" />
       </Link>
 
       <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
@@ -626,7 +626,7 @@ function WeekColumn({
                   onClick={() => onSelect(day.date, entry.id)}
                   className={cx(row(active), 'grid min-h-14 grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1')}
                 >
-                  <RecipeImage recipe={recipe} className="h-11 w-16 rounded-lg" />
+                  <RecipeImage recipe={recipe} eager className="h-11 w-16 rounded-lg" />
                   <span className="min-w-0">
                     <span className={cx('block truncate text-sm font-semibold tabular-nums md:max-lg:whitespace-normal', active ? 'text-forest-100' : 'text-muted')}>
                       {shortDay(day, today)}

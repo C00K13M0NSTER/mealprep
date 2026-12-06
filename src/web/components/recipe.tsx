@@ -25,9 +25,12 @@ const PLACEHOLDER_TINTS: Record<string, string> = {
 export function RecipeImage({
   recipe,
   className,
+  eager,
 }: {
   recipe: Pick<RecipeCardDto, 'imageUrl' | 'illustration' | 'title'> & { id?: string };
   className?: string;
+  /** Load right away: for pictures that are on screen as soon as the page opens. */
+  eager?: boolean;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const generated = useDishImage(recipe.id, !recipe.imageUrl, frame);
@@ -49,7 +52,7 @@ export function RecipeImage({
         <img
           src={src}
           alt=""
-          loading="lazy"
+          loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           onLoad={() => setLoadedSrc(src)}
           className={cx('absolute inset-0 h-full w-full object-cover transition-opacity duration-500', loaded ? 'opacity-100' : 'opacity-0')}
